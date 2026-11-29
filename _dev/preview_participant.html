@@ -754,6 +754,12 @@ function submitWork(p) {
   });
 }
 
+/** エディタで1回だけ実行：権限を承認し、シートにつながるか確かめる（デプロイの前に） */
+function authorize() {
+  const sh = sheet_(SHEETS.event);
+  Logger.log('つながりました：イベント ' + Math.max(0, sh.getLastRow() - 1) + '件');
+}
+
 /* ==========================================================================
    内部
    ========================================================================== */
@@ -1073,6 +1079,9 @@ function cleanCell_(v) {
       <div style="font-size:12px; color:var(--text-sub); line-height:1.45;">
         選んだ3つを<strong>「動詞（〜する、〜う）」</strong>に言い換えて、短い文にしてみよう。
       </div>
+      <div class="soft-warning show" style="margin-top:8px;">
+        ✋ 名前・学校名・連絡先など、あなたが誰か分かることは書かないでね
+      </div>
       <button type="button" class="example-toggle" style="margin-top:8px;" onclick="toggleExamples()">
         📖 書き方の例を見る（3パターン） ▼
       </button>
@@ -1106,7 +1115,7 @@ function cleanCell_(v) {
           <li>このワークの結果（あなたの興味と学問のつながりのヒント）をメールでお届けするため</li>
           <li>総合型選抜専門塾AOIからの、イベントなどのご案内のため</li>
         </ul>
-        結果のヒントは、あなたが選んだ3つのキーワード・動詞・文と、気になる学部・分野をもとに、AI（Google Gemini）で作成します。メールアドレスはAIに送りません。会場の画面に、あなたの名前や文がそのまま出ることはありません。
+        結果のヒントは、あなたが選んだ3つのキーワード・動詞・文と、気になる学部・分野をもとに、AI（Google Gemini）で作成します。AIに送った内容は、提供元（Google）がサービスの改善に使うことがあります。メールアドレスはAIに送りません。会場の画面に、あなたの名前や文がそのまま出ることはありません。
         詳しくは<a href="https://aoaoi.jp/privacy/" target="_blank" rel="noopener">プライバシーポリシー</a>をご確認ください。
       </div>
       <label class="consent-check">

@@ -178,7 +178,8 @@ function userPrompt_(entries, desired) {
  * 正本：aoi-marketing/apps-script/self-analysis/facilitator/（README参照）
  * デプロイ：次のユーザーとして実行＝自分（yuyama@aoaoi.jp）／アクセス＝花形のドメイン内
  * 初回：エディタで setupSheets() を実行 → ログに出るIDを participant/Code.js の SPREADSHEET_ID に入れる
- * Gemini：プロジェクトの設定 → スクリプト プロパティに GEMINI_API_KEY（必須）、GEMINI_MODEL（任意）を入れる
+ * Gemini：プロジェクトの設定 → スクリプト プロパティに GEMINI_API_KEY（必須）、GEMINI_MODEL（任意）、
+ *   GEMINI_INTERVAL_MS（任意。呼び出しの間隔。既定 6500＝無料枠の1分10回に合わせる。有料枠にしたら 0 でよい）を入れる
  * 参加者URL：スクリプト プロパティ PARTICIPANT_URL に参加者用アプリの …/exec を入れると、画面に「?event=」付きで出る
  *
  * 権限
@@ -194,6 +195,7 @@ const DEFAULT_MODEL = 'gemini-2.5-flash';
 const VIEWPORT = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';
 const RE_EVENT_ID = /^[A-Za-z0-9_-]{1,32}$/;
 const AI_TIME_BUDGET_MS = 270 * 1000; // GASの上限6分より手前で止める
+const DEFAULT_INTERVAL_MS = 6500;     // 無料枠の回数制限（1分あたり）に合わせて間隔を空ける
 
 const SHEETS = { event: 'イベント', resp: '回答', prog: '進行', excl: '除外' };
 const HEADERS = {
@@ -362,8 +364,11 @@ function runAi(eventId) {
   const key = props.getProperty('GEMINI_API_KEY');
   if (!key) throw new Error('NO_API_KEY');
   const model = props.getProperty('GEMINI_MODEL') || DEFAULT_MODEL;
+  const iv = Number(props.getProperty('GEMINI_INTERVAL_MS'));
+  const interval = isFinite(iv) && props.getProperty('GEMINI_INTERVAL_MS') !== null ? Math.max(0, iv) : DEFAULT_INTERVAL_MS;
 
   const started = Date.now();
+  let calls = 0;
   const sh = sheet_(ss_(), SHEETS.resp);
   const values = sh.getDataRange().getValues();
   const h = values[0].map(x => String(x).trim());
@@ -379,6 +384,8 @@ function runAi(eventId) {
     const status = String(r[col('ai_status')] || AI_STATUS.pending);
     if (status !== AI_STATUS.pending && status !== AI_STATUS.error) continue;
     if (Date.now() - started > AI_TIME_BUDGET_MS) { result.remaining++; continue; }
+    if (calls > 0 && interval) Utilities.sleep(interval);
+    calls++;
 
     const entries = [1, 2, 3].map(n => ({
       keyword: unclean_(r[col('kw' + n)]), verb: unclean_(r[col('verb' + n)]), sentence: unclean_(r[col('sent' + n)])
