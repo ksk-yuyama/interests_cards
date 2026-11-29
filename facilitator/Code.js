@@ -425,7 +425,7 @@ function evaluate_(o, entries, desired, raw) {
     name: String((f && f.field_name) || '').trim(), reason: String((f && f.reason) || '').trim()
   })).filter(f => f.name);
   if (!fields.length && !needs) reasons.push('学部系統が空');
-  if (fields.some(f => FIELD_LIST.indexOf(f.name) === -1)) reasons.push('12系統にない名称');
+  if (fields.some(f => FIELD_LIST.indexOf(f.name) === -1)) reasons.push('17分類にない名称');
 
   const summary = String(o.summary_comment || '').trim();
   const theme = String(o.theme_hint || '').trim();
