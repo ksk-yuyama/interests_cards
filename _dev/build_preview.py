@@ -20,10 +20,10 @@ def build(app, files, fixes):
     assert '<?' not in html, app
     (d / '_dev' / f'preview_{app}.html').write_text(html, encoding='utf-8')
 
-build('participant', ['Code.js'], [
+build('participant', ['Prompt.js', 'Ai.js', 'Code.js'], [
     ("const EVENT_ID = '<?= eventId ?>';", "const EVENT_ID = new URLSearchParams(location.search).get('event') || '';"),
 ])
-build('facilitator', ['Prompt.js', 'Code.js'], [
+build('facilitator', ['Prompt.js', 'Ai.js', 'Code.js'], [
     ("<? if (isManager) { ?>", ''), ("<? } ?>", ''),
     ("const IS_MANAGER = <?= isManager ? 'true' : 'false' ?>;", "const IS_MANAGER = !new URLSearchParams(location.search).has('as');"),
 ])

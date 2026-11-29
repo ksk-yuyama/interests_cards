@@ -18,7 +18,6 @@ const ALLOWED_DOMAINS = ['aoaoi.jp', 'aoaoi.work'];
 const MANAGERS = ['yuyama@aoaoi.jp'];
 const SPREADSHEET_NAME = '2026_MK_自己分析ゲーム';
 const PROP_SPREADSHEET_ID = 'SPREADSHEET_ID';
-const DEFAULT_MODEL = 'gemini-flash-lite-latest'; // 軽い最新版を自動で指す名前（2.5-flash は無料枠で404、3.8-flash は60秒でタイムアウト。2026-11-30）。固定したいときはスクリプト プロパティ GEMINI_MODEL
 const VIEWPORT = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';
 const RE_EVENT_ID = /^[A-Za-z0-9_-]{1,32}$/;
 const AI_TIME_BUDGET_MS = 270 * 1000; // GASの上限6分より手前で止める
@@ -35,7 +34,6 @@ const HEADERS = {
   prog: ['at', 'event_id', 'client_id', 'step'],
   excl: ['event_id', 'verb', 'at', 'by']
 };
-const AI_STATUS = { pending: '未処理', done: '完了', review: '要確認', error: 'エラー' };
 
 /* ==========================================================================
    Webアプリの入口
@@ -209,7 +207,8 @@ function runAi(eventId) {
     const r = values[i];
     if (String(r[col('event_id')]) !== eventId) continue;
     const status = String(r[col('ai_status')] || AI_STATUS.pending);
-    if (status !== AI_STATUS.pending && status !== AI_STATUS.error) continue;
+    const stale = status === AI_STATUS.working && isStale_(r[col('ai_at')]);
+    if (status !== AI_STATUS.pending && status !== AI_STATUS.error && !stale) continue;
     if (Date.now() - started > AI_TIME_BUDGET_MS) { result.remaining++; continue; }
     if (calls > 0 && interval) Utilities.sleep(interval);
     calls++;
@@ -219,14 +218,7 @@ function runAi(eventId) {
     }));
     const desired = unclean_(r[col('desired_field')]);
     const out = generateOne_(key, model, entries, desired);
-    const write = {
-      ai_status: out.status, needs_review: out.needsReview, review_reason: out.reasons.join(' / '),
-      summary_comment: out.summary, field1_name: out.f1n, field1_reason: out.f1r,
-      field2_name: out.f2n, field2_reason: out.f2r, desired_field_hint: out.desiredHint,
-      theme_hint: out.theme, ai_at: new Date(), ai_raw: String(out.raw || '').slice(0, 5000)
-    };
-    Object.keys(write).forEach(c => sh.getRange(i + 1, col(c) + 1).setValue(
-      typeof write[c] === 'string' ? cleanCell_(write[c]) : write[c]));
+    writeAiResult_(sh, i + 1, h, out);
     if (out.status === AI_STATUS.done) result.done++;
     else if (out.status === AI_STATUS.review) result.review++;
     else { result.error++; result.lastError = out.reasons.join(' / '); }
@@ -373,113 +365,6 @@ function listModels() {
     .map(m => m.name.replace('models/', ''));
   Logger.log('generateContent に使えるモデル：\n' + models.join('\n'));
   Logger.log('いまの設定：' + (PropertiesService.getScriptProperties().getProperty('GEMINI_MODEL') || DEFAULT_MODEL));
-}
-
-/* ==========================================================================
-   Gemini
-   ========================================================================== */
-function generateOne_(key, model, entries, desired) {
-  let lastRaw = '';
-  let lastErr = '';
-  for (let attempt = 0; attempt < 2; attempt++) {
-    let raw;
-    try {
-      raw = callGemini_(key, model, systemPrompt_(), userPrompt_(entries, desired));
-    } catch (e) {
-      lastErr = String(e.message || e);
-      if (/API_(400|401|403)/.test(lastErr)) break; // キー・設定の誤りは再試行しない
-      Utilities.sleep(1500);
-      continue;
-    }
-    lastRaw = raw;
-    const obj = parseJson_(raw);
-    if (obj) return evaluate_(obj, entries, desired, raw);
-    lastErr = 'JSONとして読めない';
-  }
-  return { status: AI_STATUS.error, needsReview: true, reasons: [lastErr || '不明なエラー'], summary: '', f1n: '', f1r: '', f2n: '', f2r: '', desiredHint: '', theme: '', raw: lastRaw };
-}
-
-function callGemini_(key, model, system, user) {
-  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
-  const level = PropertiesService.getScriptProperties().getProperty('GEMINI_THINKING') || 'low';
-  const send = withThinking => {
-    const generationConfig = {
-      responseMimeType: 'application/json',
-      temperature: 0.6,
-      maxOutputTokens: 4096 // 思考に使う分も含まれるため余裕を持たせる
-    };
-    // 考える量を抑えて返事を速くする（GASの通信は60秒で打ち切られる）。モデルが受け付けなければ外してやり直す
-    if (withThinking && level !== 'none') generationConfig.thinkingConfig = { thinkingLevel: level };
-    return UrlFetchApp.fetch(url, {
-      method: 'post',
-      contentType: 'application/json',
-      headers: { 'x-goog-api-key': key },
-      muteHttpExceptions: true,
-      payload: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts: [{ text: user }] }],
-        generationConfig: generationConfig
-      })
-    });
-  };
-  let res = send(true);
-  if (res.getResponseCode() === 400 && /thinking/i.test(res.getContentText())) res = send(false);
-  const code = res.getResponseCode();
-  const body = res.getContentText();
-  if (code !== 200) throw new Error('API_' + code + ': ' + body.slice(0, 300));
-  const data = JSON.parse(body);
-  const parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
-  const text = parts.filter(p => !p.thought).map(p => p.text || '').join('');
-  if (!text) throw new Error('EMPTY_RESPONSE: ' + String(((data.candidates || [])[0] || {}).finishReason || ''));
-  return text;
-}
-
-function parseJson_(raw) {
-  const s = String(raw || '').replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim();
-  try {
-    const o = JSON.parse(s);
-    return o && typeof o === 'object' ? o : null;
-  } catch (e) { return null; }
-}
-
-/** AIの返事を点検して、シートに書く形にする */
-function evaluate_(o, entries, desired, raw) {
-  const reasons = [];
-  let needs = o.needs_review === true;
-  if (needs) reasons.push('AIが要確認と判断');
-
-  const fields = (Array.isArray(o.fields) ? o.fields : []).slice(0, 2).map(f => ({
-    name: String((f && f.field_name) || '').trim(), reason: String((f && f.reason) || '').trim()
-  })).filter(f => f.name);
-  if (!fields.length && !needs) reasons.push('学部系統が空');
-  if (fields.some(f => FIELD_LIST.indexOf(f.name) === -1)) reasons.push('17分類にない名称');
-
-  const summary = String(o.summary_comment || '').trim();
-  const theme = String(o.theme_hint || '').trim();
-  let desiredHint = String(o.desired_field_hint || '').trim();
-  if (!desired) desiredHint = '';
-  if (!summary || (!theme && !needs)) reasons.push('項目が欠けている');
-
-  const all = [summary, theme, desiredHint].concat(fields.map(f => f.reason)).join('\n');
-  if (NG_PATTERNS.some(re => re.test(all))) reasons.push('断定・保証の言い回し');
-  if (all.length > 900) reasons.push('長すぎる');
-
-  const norm = s => String(s).normalize('NFKC').replace(/[\s「」『』。、！!？?]/g, '');
-  const examples = EXAMPLE_SENTENCES.map(norm);
-  if (entries.some(e => examples.indexOf(norm(e.sentence)) !== -1)) reasons.push('書き方の例をそのまま写している');
-
-  if (reasons.length) needs = true;
-  return {
-    status: needs ? AI_STATUS.review : AI_STATUS.done,
-    needsReview: needs,
-    reasons: reasons,
-    summary: summary,
-    f1n: fields[0] ? fields[0].name : '', f1r: fields[0] ? fields[0].reason : '',
-    f2n: fields[1] ? fields[1].name : '', f2r: fields[1] ? fields[1].reason : '',
-    desiredHint: desiredHint,
-    theme: theme,
-    raw: raw
-  };
 }
 
 /** 事後メールに差し込む本文 */

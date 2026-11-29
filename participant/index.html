@@ -627,6 +627,23 @@ input.is-ng { border-color: var(--aoi-red) !important; }
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 #toast.is-ng { background: var(--aoi-red); }
+
+/* AIのヒント（完了画面） */
+.ai-card {
+  background: #fff;
+  border: 2px solid var(--aoi-blue);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  box-shadow: var(--shadow-sm);
+}
+.ai-card h3 { font-size: 14px; font-weight: 900; color: var(--aoi-navy); margin: 0 0 8px; }
+.ai-block { margin-top: 10px; font-size: 13px; line-height: 1.65; color: var(--text-main); }
+.ai-label { display: inline-block; font-size: 11px; font-weight: 900; color: var(--aoi-navy); background: var(--aoi-blue-light); border-radius: 999px; padding: 2px 9px; margin-bottom: 4px; }
+.ai-field { border-left: 4px solid var(--aoi-blue); padding: 4px 0 4px 10px; margin-top: 6px; }
+.ai-field strong { color: var(--aoi-navy); }
+.ai-note { font-size: 11px; color: var(--text-sub); margin-top: 10px; line-height: 1.5; }
+.ai-wait { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 800; color: var(--aoi-navy); }
+.ai-wait .loader-spin { width: 26px; height: 26px; border-width: 3px; flex: 0 0 auto; }
 </style>
 </head>
 <body>
@@ -830,12 +847,17 @@ input.is-ng { border-color: var(--aoi-red) !important; }
     <div class="hero-banner" style="padding:16px;">
       <span class="hero-tag">WORK COMPLETE!</span>
       <h2 class="hero-title" style="font-size:18px;">お疲れさまでした！</h2>
-      <p class="hero-sub">あなたの「好きな行動」を記録しました。AIによる学問とのつながりのヒントは、イベント後のメールでお届けします。</p>
+      <p class="hero-sub">あなたの「好きな行動」を記録しました。下に、AIが作った「学問とのつながりのヒント」が出ます。同じ内容を、イベント後のメールでもお届けします。</p>
     </div>
 
     <div class="screenshot-card">
       <div style="font-size:12px; font-weight:800; color:var(--aoi-navy);">📸 自分のまとめ（スクショして保存OK）</div>
       <div id="done-summary"></div>
+    </div>
+
+    <div class="ai-card" id="ai-card">
+      <h3>💡 AIからのヒント</h3>
+      <div id="ai-body"></div>
     </div>
 
     <div class="hint-box">
@@ -880,7 +902,9 @@ const state = {
   desiredField: '',
   consent: false,
   entries: [],
-  submitted: false
+  submitted: false,
+  aiResult: null,   // AIのヒント（画面に出したもの）
+  aiLater: false    // 要確認・エラーで、メールで届ける
 };
 let s1TimerId = null;
 let s2TimerId = null;
@@ -1239,6 +1263,7 @@ async function submitForm() {
     state.step = 4;
     saveState();
     renderDoneScreen();
+    fetchAiResult();
   } catch (err) {
     toast(errorMessage(err), true);
     btn.disabled = false;
@@ -1261,8 +1286,71 @@ function renderDoneScreen() {
     </div>
   `).join('');
   document.getElementById('done-email').textContent = state.email.trim();
+  renderAi();
   showScreen('screen-done');
   updateStepper(4);
+}
+
+/* ==========================================================================
+   AIのヒント（送信のあと、その場で作って出す。混んでいるときは順番待ち）
+   ========================================================================== */
+const AI_POLL_MS = 8000;
+const AI_MAX_TRIES = 15;   // 約2分待っても出なければ、メールで届けると案内する
+let aiTries = 0;
+let aiTimer = null;
+let aiState = 'idle';      // idle / loading / waiting / done / later
+
+function renderAi() {
+  const body = document.getElementById('ai-body');
+  if (state.aiResult) {
+    const r = state.aiResult;
+    body.innerHTML = `
+      ${r.summary ? `<div class="ai-block"><span class="ai-label">3つに共通していそうなこと</span><div>${escapeHtml(r.summary)}</div></div>` : ''}
+      ${r.fields && r.fields.length ? `<div class="ai-block"><span class="ai-label">つながりそうな学問の分野</span>${r.fields.map(f => `<div class="ai-field"><strong>${escapeHtml(f.name)}</strong><br>${escapeHtml(f.reason)}</div>`).join('')}</div>` : ''}
+      ${r.desiredHint ? `<div class="ai-block"><span class="ai-label">気になっている分野とのつながり</span><div>${escapeHtml(r.desiredHint)}</div></div>` : ''}
+      ${r.theme ? `<div class="ai-block"><span class="ai-label">探究テーマの種</span><div>${escapeHtml(r.theme)}</div></div>` : ''}
+      <div class="ai-note">※あなたが書いた文をもとにAIが作ったヒントです。向き・不向きや進路を決めるものではありません。考えるきっかけとして使ってください。</div>`;
+    return;
+  }
+  if (state.aiLater || aiState === 'later') {
+    body.innerHTML = '<div class="ai-block">ヒントは、イベント後のメールでお届けします。少しだけお待ちください。</div>';
+    return;
+  }
+  const text = aiState === 'waiting'
+    ? '順番待ちです。もう少しで、あなたのヒントを作り始めます…'
+    : 'AIがあなたのヒントを作っています…（30秒ほどかかります）';
+  body.innerHTML = `<div class="ai-wait"><div class="loader-spin"></div><div>${text}</div></div>`;
+}
+
+async function fetchAiResult() {
+  if (state.aiResult || state.aiLater || aiState === 'loading') return;
+  clearTimeout(aiTimer);
+  aiState = 'loading';
+  renderAi();
+  try {
+    const res = await gasRun('getMyResult', EVENT_ID, state.clientId);
+    if (res && res.state === 'done') {
+      state.aiResult = res.result;
+      aiState = 'done';
+      saveState();
+    } else if (res && res.state === 'wait' && ++aiTries < AI_MAX_TRIES) {
+      aiState = 'waiting';
+      aiTimer = setTimeout(fetchAiResult, AI_POLL_MS);
+    } else {
+      state.aiLater = true;
+      aiState = 'later';
+      saveState();
+    }
+  } catch (err) {
+    // 通信の失敗は数回まで待ってやり直す（結果は消えない。だめならメールで届く）
+    if (++aiTries < AI_MAX_TRIES) {
+      aiState = 'waiting';
+      aiTimer = setTimeout(fetchAiResult, AI_POLL_MS);
+    } else {
+      aiState = 'later';
+    }
+  }
+  renderAi();
 }
 
 function escapeHtml(str) {
@@ -1300,7 +1388,7 @@ async function initApp() {
   }
   loadState();
   // すでに送信済みなら、通信せずに完了画面を出す（受付終了後も自分のまとめは見られる）
-  if (state.submitted && state.step === 4) { renderDoneScreen(); return; }
+  if (state.submitted && state.step === 4) { renderDoneScreen(); fetchAiResult(); return; }
 
   showLoading('読み込み中…');
   try {

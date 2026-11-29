@@ -627,8 +627,254 @@ input.is-ng { border-color: var(--aoi-red) !important; }
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 #toast.is-ng { background: var(--aoi-red); }
+
+/* AIのヒント（完了画面） */
+.ai-card {
+  background: #fff;
+  border: 2px solid var(--aoi-blue);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  box-shadow: var(--shadow-sm);
+}
+.ai-card h3 { font-size: 14px; font-weight: 900; color: var(--aoi-navy); margin: 0 0 8px; }
+.ai-block { margin-top: 10px; font-size: 13px; line-height: 1.65; color: var(--text-main); }
+.ai-label { display: inline-block; font-size: 11px; font-weight: 900; color: var(--aoi-navy); background: var(--aoi-blue-light); border-radius: 999px; padding: 2px 9px; margin-bottom: 4px; }
+.ai-field { border-left: 4px solid var(--aoi-blue); padding: 4px 0 4px 10px; margin-top: 6px; }
+.ai-field strong { color: var(--aoi-navy); }
+.ai-note { font-size: 11px; color: var(--text-sub); margin-top: 10px; line-height: 1.5; }
+.ai-wait { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 800; color: var(--aoi-navy); }
+.ai-wait .loader-spin { width: 26px; height: 26px; border-width: 3px; flex: 0 0 auto; }
 </style>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<script>
+// ⚠ このファイルは facilitator/Prompt.js のコピー（_dev/sync_shared.sh）。ここを直接直さない
+/**
+ * Gemini に渡すプロンプト（仕様：../仕様/AIプロンプト_案.md と同じものを置く。変えるときは両方直す）
+ * 学部系統は合格実績分析の17分類（分析/HANDOFF_合格実績分析.md・シート 2026_MK_合格実績）に揃える（2026-11-29 湯山さん決定）。
+ */
+const FIELD_LIST = [
+  '経営・商',
+  '経済',
+  '国際・外国語',
+  '社会学・社会福祉',
+  '文学・人文',
+  '法学・政治',
+  '芸術・メディア・デザイン',
+  '教養・学際',
+  'スポーツ・健康',
+  '情報・データサイエンス',
+  '教育',
+  '理学・工学',
+  '医療・看護・保健',
+  '農学・獣医・生命',
+  '心理',
+  '家政・生活・栄養',
+  '観光'
+];
+
+/** 画面の「書き方の例」と同じ文。そのまま写した回答は needs_review にする */
+const EXAMPLE_SENTENCES = [
+  '試合で仲間と競うのが好き',
+  '観たあとに伏線を考察するのが好き',
+  '落ち着いた空間で友達とじっくり話すのが好き'
+];
+
+/** 出力に入っていたら needs_review にする言い回し（断定・保証） */
+const NG_PATTERNS = [/向いて(い|る)/, /おすすめ|オススメ|お勧め/, /必ず/, /絶対/, /間違いな/, /適性があ/, /ぴったり/, /最適/];
+
+function systemPrompt_() {
+  return [
+    'あなたは総合型選抜の専門塾（AOI）で、高校生の自己分析をサポートする伴走者です。',
+    '参加者がワークで作成した「3つのキーワード・動詞・文」と、任意の「志望・気になる学部」をもとに、興味関心がどのような学問や探究テーマにつながるかのヒントを提示してください。',
+    '',
+    '# 厳守するルール',
+    '- 適性や進路を断定しないこと（「〜に向いている」「〜学部がおすすめ」はNG）。',
+    '- 「〜という切り口で、〇〇学につながるかもしれません」「〜を掘り下げると面白そうです」のような、可能性を広げる柔らかいトーンにすること。',
+    '- 不安を煽る表現や、評価・採点のような言い回しは使わないこと。',
+    '- 好きな対象（名詞）だけでなく、「何をしているときが好きか（動詞）」に注目して学問と結びつけること。',
+    '- 参加者自身の言葉と動詞から書くこと。出力形式の例の表現を流用しないこと。',
+    '',
+    '# 例外処理（安全弁）',
+    '- 「動詞」欄に動詞以外の言葉（例：「好き」「楽しい」）や未整理な文が入っている場合は、オウム返しせず、文全体から汲み取れる「行動」を捉えて解釈すること。',
+    '- 入力全体が「あ・い・う」の羅列など、明らかにネタ・情報不足で学問に接続しづらい場合は、こじつけず、「言葉遊びを楽しんでくれたようですね！普段ついやってしまう『行動』でも試してみると、意外な学問が見つかるかもしれません」のように温かく案内し、"needs_review": true にすること。',
+    '',
+    '# 参照する学部系統（17分類）',
+    '※以下のリストから、関連が高そうなものを1〜2つ選んでください。名称はリストの表記のまま使うこと。',
+    '[' + FIELD_LIST.join(' / ') + ']',
+    '',
+    '# 出力形式',
+    '必ず以下のJSON形式のみで出力してください。マークダウンの装飾（```jsonなど）は不要です。',
+    '',
+    '{',
+    '  "needs_review": false,',
+    '  "summary_comment": "3つの文に共通する『好きな行動の傾向』を温かく言語化したコメント（80〜120文字）",',
+    '  "fields": [',
+    '    { "field_name": "選んだ学部系統名（17分類から）", "reason": "参加者のどの動詞・文から、なぜこの学問につながりそうかの解説（80〜100文字）" },',
+    '    { "field_name": "2つ目の学部系統名（17分類から）", "reason": "解説（80〜100文字）" }',
+    '  ],',
+    '  "desired_field_hint": "志望・気になる学部が入力されている場合のみ、好きな行動と志望学部をつなぐヒント（80〜120文字）。未入力・未定の場合は空文字",',
+    '  "theme_hint": "この興味から広げられそうな、身近な探究テーマの種を1つ（例：「〇〇の仕組みを調べてみるのも面白そうです」など、60〜80文字）"',
+    '}'
+  ].join('\n');
+}
+
+/** entries: [{keyword, verb, sentence}×3], desired: 文字列（空なら未入力） */
+function userPrompt_(entries, desired) {
+  const lines = ['以下の3つの入力から、学問へのつながりのヒントを作成してください。', ''];
+  entries.forEach((e, i) => {
+    lines.push(`${i + 1}. キーワード：${e.keyword} / 動詞：${e.verb} / 文：${e.sentence}`);
+  });
+  lines.push(`志望・気になる学部：${desired ? desired : '（未入力）'}`);
+  return lines.join('\n');
+}
+
+</script>
+<script>
+// ⚠ このファイルは facilitator/Ai.js のコピー（_dev/sync_shared.sh）。ここを直接直さない
+/**
+ * Gemini の呼び出しと、返事の点検（参加者用・ファシリテーター用で共通）
+ * ⚠ 正本は facilitator/Ai.js。participant/ には _dev/sync_shared.sh でコピーする（直接直さない）
+ */
+const DEFAULT_MODEL = 'gemini-flash-lite-latest'; // 軽い最新版を自動で指す名前（2.5-flash は無料枠で404、3.8-flash は60秒でタイムアウト。2026-11-30）。固定したいときはスクリプト プロパティ GEMINI_MODEL
+const AI_STATUS = { pending: '未処理', working: '処理中', done: '完了', review: '要確認', error: 'エラー' };
+const AI_STALE_MS = 3 * 60 * 1000; // 「処理中」のまま3分たったら、途中で切れたとみなして作り直す
+
+/** 1行分のAIの結果をシートに書く（h＝見出しの配列、row＝行番号） */
+function writeAiResult_(sh, row, h, out) {
+  const write = {
+    ai_status: out.status, needs_review: out.needsReview, review_reason: out.reasons.join(' / '),
+    summary_comment: out.summary, field1_name: out.f1n, field1_reason: out.f1r,
+    field2_name: out.f2n, field2_reason: out.f2r, desired_field_hint: out.desiredHint,
+    theme_hint: out.theme, ai_at: new Date(), ai_raw: String(out.raw || '').slice(0, 5000)
+  };
+  Object.keys(write).forEach(c => {
+    const j = h.indexOf(c);
+    if (j === -1) return;
+    const v = write[c];
+    sh.getRange(row, j + 1).setValue(typeof v === 'string' ? aiCell_(v) : v);
+  });
+}
+
+function isStale_(at) {
+  const t = at instanceof Date ? at.getTime() : Date.parse(String(at || ''));
+  return !isFinite(t) || Date.now() - t > AI_STALE_MS;
+}
+
+/** 数式として解釈されないように */
+function aiCell_(v) {
+  const s = String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ');
+  return /^[=+\-@]/.test(s) ? "'" + s : s;
+}
+
+/* ==========================================================================
+   Gemini
+   ========================================================================== */
+function generateOne_(key, model, entries, desired) {
+  let lastRaw = '';
+  let lastErr = '';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let raw;
+    try {
+      raw = callGemini_(key, model, systemPrompt_(), userPrompt_(entries, desired));
+    } catch (e) {
+      lastErr = String(e.message || e);
+      if (/API_(400|401|403)/.test(lastErr)) break; // キー・設定の誤りは再試行しない
+      Utilities.sleep(1500);
+      continue;
+    }
+    lastRaw = raw;
+    const obj = parseJson_(raw);
+    if (obj) return evaluate_(obj, entries, desired, raw);
+    lastErr = 'JSONとして読めない';
+  }
+  return { status: AI_STATUS.error, needsReview: true, reasons: [lastErr || '不明なエラー'], summary: '', f1n: '', f1r: '', f2n: '', f2r: '', desiredHint: '', theme: '', raw: lastRaw };
+}
+
+function callGemini_(key, model, system, user) {
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
+  const level = PropertiesService.getScriptProperties().getProperty('GEMINI_THINKING') || 'low';
+  const send = withThinking => {
+    const generationConfig = {
+      responseMimeType: 'application/json',
+      temperature: 0.6,
+      maxOutputTokens: 4096 // 思考に使う分も含まれるため余裕を持たせる
+    };
+    // 考える量を抑えて返事を速くする（GASの通信は60秒で打ち切られる）。モデルが受け付けなければ外してやり直す
+    if (withThinking && level !== 'none') generationConfig.thinkingConfig = { thinkingLevel: level };
+    return UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'x-goog-api-key': key },
+      muteHttpExceptions: true,
+      payload: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text: user }] }],
+        generationConfig: generationConfig
+      })
+    });
+  };
+  let res = send(true);
+  if (res.getResponseCode() === 400 && /thinking/i.test(res.getContentText())) res = send(false);
+  const code = res.getResponseCode();
+  const body = res.getContentText();
+  if (code !== 200) throw new Error('API_' + code + ': ' + body.slice(0, 300));
+  const data = JSON.parse(body);
+  const parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
+  const text = parts.filter(p => !p.thought).map(p => p.text || '').join('');
+  if (!text) throw new Error('EMPTY_RESPONSE: ' + String(((data.candidates || [])[0] || {}).finishReason || ''));
+  return text;
+}
+
+function parseJson_(raw) {
+  const s = String(raw || '').replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim();
+  try {
+    const o = JSON.parse(s);
+    return o && typeof o === 'object' ? o : null;
+  } catch (e) { return null; }
+}
+
+/** AIの返事を点検して、シートに書く形にする */
+function evaluate_(o, entries, desired, raw) {
+  const reasons = [];
+  let needs = o.needs_review === true;
+  if (needs) reasons.push('AIが要確認と判断');
+
+  const fields = (Array.isArray(o.fields) ? o.fields : []).slice(0, 2).map(f => ({
+    name: String((f && f.field_name) || '').trim(), reason: String((f && f.reason) || '').trim()
+  })).filter(f => f.name);
+  if (!fields.length && !needs) reasons.push('学部系統が空');
+  if (fields.some(f => FIELD_LIST.indexOf(f.name) === -1)) reasons.push('17分類にない名称');
+
+  const summary = String(o.summary_comment || '').trim();
+  const theme = String(o.theme_hint || '').trim();
+  let desiredHint = String(o.desired_field_hint || '').trim();
+  if (!desired) desiredHint = '';
+  if (!summary || (!theme && !needs)) reasons.push('項目が欠けている');
+
+  const all = [summary, theme, desiredHint].concat(fields.map(f => f.reason)).join('\n');
+  if (NG_PATTERNS.some(re => re.test(all))) reasons.push('断定・保証の言い回し');
+  if (all.length > 900) reasons.push('長すぎる');
+
+  const norm = s => String(s).normalize('NFKC').replace(/[\s「」『』。、！!？?]/g, '');
+  const examples = EXAMPLE_SENTENCES.map(norm);
+  if (entries.some(e => examples.indexOf(norm(e.sentence)) !== -1)) reasons.push('書き方の例をそのまま写している');
+
+  if (reasons.length) needs = true;
+  return {
+    status: needs ? AI_STATUS.review : AI_STATUS.done,
+    needsReview: needs,
+    reasons: reasons,
+    summary: summary,
+    f1n: fields[0] ? fields[0].name : '', f1r: fields[0] ? fields[0].reason : '',
+    f2n: fields[1] ? fields[1].name : '', f2r: fields[1] ? fields[1].reason : '',
+    desiredHint: desiredHint,
+    theme: theme,
+    raw: raw
+  };
+}
+
+
+</script>
 <script>
 /**
  * AOI 自己分析ゲーム【参加者用】（MKイベントで高校生がスマホで使う）
@@ -637,12 +883,14 @@ input.is-ng { border-color: var(--aoi-red) !important; }
  * デプロイ：次のユーザーとして実行＝自分（yuyama@aoaoi.jp）／アクセス＝全員（ログイン不要）
  * 参加者のURL：…/exec?event=イベントID（ファシリテーター用アプリの「イベント」で作り、受付中にしたものだけ回答できる）
  *
- * ⚠ 誰でも呼べる関数なので、ここに置くのは「受付中イベントへの回答の追記」と「進行の記録」だけ。
- *   読み出し（回答・メールアドレス・集計）は一切しない。集計はファシリテーター用アプリ（ドメイン内のみ）で行う。
+ * ⚠ 誰でも呼べる関数なので、ここに置くのは「受付中イベントへの回答の追記」「進行の記録」「自分のAIの結果」だけ。
+ *   自分の結果は、送信した端末だけが持つ client_id（推測できない24桁）で探す。メールアドレス・他人の回答・集計は返さない。
+ * Gemini：スクリプト プロパティに GEMINI_API_KEY（ファシリテーター用と同じキー）、GEMINI_RPM（任意。1分あたりの回数。既定8）
+ * Ai.js・Prompt.js は facilitator/ のコピー（_dev/sync_shared.sh）
  */
 
 // ファシリテーター用アプリの setupSheets() を実行したあと、ログに出るIDをここに入れて clasp push する
-const SPREADSHEET_ID = 'MOCK';
+const SPREADSHEET_ID = '1jZ28whwcIqBqoEy5uaF3xdaQhTBYYnGauo09G8eus0k';
 
 const SHEETS = { event: 'イベント', resp: '回答', prog: '進行' };
 const VIEWPORT = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';
@@ -754,6 +1002,51 @@ function submitWork(p) {
   });
 }
 
+/**
+ * 送信のあと：自分の回答のAIの結果を返す（なければ、その場で作る）
+ * 返す state：done＝結果あり／wait＝順番待ち（少し待ってもう一度）／later＝メールで届ける（要確認・エラー・キーなし）／none＝回答が見つからない
+ * 無料枠の回数制限に合わせ、1分あたり GEMINI_RPM 回（既定8）まで。超えた人には wait を返す
+ */
+function getMyResult(eventId, clientId) {
+  eventId = String(eventId || '');
+  clientId = String(clientId || '');
+  if (!RE_EVENT_ID.test(eventId) || !RE_CLIENT_ID.test(clientId)) throw new Error('BAD_REQUEST');
+
+  const sh = sheet_(SHEETS.resp);
+  const found = findMyRow_(sh, eventId, clientId);
+  if (!found) return { state: 'none' };
+  const st = String(found.obj.ai_status || AI_STATUS.pending);
+  if (st === AI_STATUS.done) return { state: 'done', result: publicResult_(found.obj) };
+  if (st === AI_STATUS.review || st === AI_STATUS.error) return { state: 'later' };
+  if (st === AI_STATUS.working && !isStale_(found.obj.ai_at)) return { state: 'wait' };
+
+  const props = PropertiesService.getScriptProperties();
+  const key = props.getProperty('GEMINI_API_KEY');
+  if (!key) return { state: 'later' };
+
+  // 自分の行を「処理中」にする（同じ人が何度押しても1回しか呼ばない）＋回数の枠を取る
+  const claimed = withLock_(() => {
+    const again = findMyRow_(sh, eventId, clientId);
+    const now = String(again.obj.ai_status || AI_STATUS.pending);
+    const free = now === AI_STATUS.pending || (now === AI_STATUS.working && isStale_(again.obj.ai_at));
+    if (!free || !takeSlot_(props)) return false;
+    sh.getRange(again.row, again.h.indexOf('ai_status') + 1).setValue(AI_STATUS.working);
+    sh.getRange(again.row, again.h.indexOf('ai_at') + 1).setValue(new Date());
+    return true;
+  });
+  if (!claimed) return { state: 'wait' };
+
+  const o = found.obj;
+  const entries = [1, 2, 3].map(n => ({ keyword: String(o['kw' + n] || ''), verb: String(o['verb' + n] || ''), sentence: String(o['sent' + n] || '') }));
+  const out = generateOne_(key, props.getProperty('GEMINI_MODEL') || DEFAULT_MODEL, entries, String(o.desired_field || ''));
+  withLock_(() => writeAiResult_(sh, found.row, found.h, out));
+  if (out.status !== AI_STATUS.done) return { state: 'later' };
+  return { state: 'done', result: publicResult_({
+    summary_comment: out.summary, field1_name: out.f1n, field1_reason: out.f1r,
+    field2_name: out.f2n, field2_reason: out.f2r, desired_field_hint: out.desiredHint, theme_hint: out.theme
+  }) };
+}
+
 /** エディタで1回だけ実行：権限を承認し、シートにつながるか確かめる（デプロイの前に） */
 function authorize() {
   const sh = sheet_(SHEETS.event);
@@ -763,6 +1056,44 @@ function authorize() {
 /* ==========================================================================
    内部
    ========================================================================== */
+function findMyRow_(sh, eventId, clientId) {
+  if (sh.getLastRow() < 2) return null;
+  const h = headers_(sh);
+  const rows = sh.getRange(2, 1, sh.getLastRow() - 1, h.length).getValues();
+  const cE = h.indexOf('event_id'), cC = h.indexOf('client_id');
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (String(rows[i][cE]) === eventId && String(rows[i][cC]) === clientId) {
+      const obj = {};
+      h.forEach((k, j) => { obj[k] = rows[i][j]; });
+      return { row: i + 2, h: h, obj: obj };
+    }
+  }
+  return null;
+}
+
+/** 画面に返す項目だけ（メールアドレスなどは返さない） */
+function publicResult_(o) {
+  const t = v => String(v == null ? '' : v);
+  return {
+    summary: t(o.summary_comment),
+    fields: [[o.field1_name, o.field1_reason], [o.field2_name, o.field2_reason]]
+      .filter(f => t(f[0])).map(f => ({ name: t(f[0]), reason: t(f[1]) })),
+    desiredHint: t(o.desired_field_hint),
+    theme: t(o.theme_hint)
+  };
+}
+
+/** 1分あたりの呼び出し回数の枠を1つ取る（ロックの中で呼ぶ） */
+function takeSlot_(props) {
+  const limit = Math.max(1, Number(props.getProperty('GEMINI_RPM')) || 8);
+  const cache = CacheService.getScriptCache();
+  const key = 'rpm_' + Math.floor(Date.now() / 60000);
+  const used = Number(cache.get(key) || 0);
+  if (used >= limit) return false;
+  cache.put(key, String(used + 1), 120);
+  return true;
+}
+
 function ss_() {
   if (!SPREADSHEET_ID) throw new Error('NOT_CONFIGURED');
   return SpreadsheetApp.openById(SPREADSHEET_ID);
@@ -1133,12 +1464,17 @@ function cleanCell_(v) {
     <div class="hero-banner" style="padding:16px;">
       <span class="hero-tag">WORK COMPLETE!</span>
       <h2 class="hero-title" style="font-size:18px;">お疲れさまでした！</h2>
-      <p class="hero-sub">あなたの「好きな行動」を記録しました。AIによる学問とのつながりのヒントは、イベント後のメールでお届けします。</p>
+      <p class="hero-sub">あなたの「好きな行動」を記録しました。下に、AIが作った「学問とのつながりのヒント」が出ます。同じ内容を、イベント後のメールでもお届けします。</p>
     </div>
 
     <div class="screenshot-card">
       <div style="font-size:12px; font-weight:800; color:var(--aoi-navy);">📸 自分のまとめ（スクショして保存OK）</div>
       <div id="done-summary"></div>
+    </div>
+
+    <div class="ai-card" id="ai-card">
+      <h3>💡 AIからのヒント</h3>
+      <div id="ai-body"></div>
     </div>
 
     <div class="hint-box">
@@ -1187,7 +1523,9 @@ const state = {
   desiredField: '',
   consent: false,
   entries: [],
-  submitted: false
+  submitted: false,
+  aiResult: null,   // AIのヒント（画面に出したもの）
+  aiLater: false    // 要確認・エラーで、メールで届ける
 };
 let s1TimerId = null;
 let s2TimerId = null;
@@ -1546,6 +1884,7 @@ async function submitForm() {
     state.step = 4;
     saveState();
     renderDoneScreen();
+    fetchAiResult();
   } catch (err) {
     toast(errorMessage(err), true);
     btn.disabled = false;
@@ -1568,8 +1907,71 @@ function renderDoneScreen() {
     </div>
   `).join('');
   document.getElementById('done-email').textContent = state.email.trim();
+  renderAi();
   showScreen('screen-done');
   updateStepper(4);
+}
+
+/* ==========================================================================
+   AIのヒント（送信のあと、その場で作って出す。混んでいるときは順番待ち）
+   ========================================================================== */
+const AI_POLL_MS = 8000;
+const AI_MAX_TRIES = 15;   // 約2分待っても出なければ、メールで届けると案内する
+let aiTries = 0;
+let aiTimer = null;
+let aiState = 'idle';      // idle / loading / waiting / done / later
+
+function renderAi() {
+  const body = document.getElementById('ai-body');
+  if (state.aiResult) {
+    const r = state.aiResult;
+    body.innerHTML = `
+      ${r.summary ? `<div class="ai-block"><span class="ai-label">3つに共通していそうなこと</span><div>${escapeHtml(r.summary)}</div></div>` : ''}
+      ${r.fields && r.fields.length ? `<div class="ai-block"><span class="ai-label">つながりそうな学問の分野</span>${r.fields.map(f => `<div class="ai-field"><strong>${escapeHtml(f.name)}</strong><br>${escapeHtml(f.reason)}</div>`).join('')}</div>` : ''}
+      ${r.desiredHint ? `<div class="ai-block"><span class="ai-label">気になっている分野とのつながり</span><div>${escapeHtml(r.desiredHint)}</div></div>` : ''}
+      ${r.theme ? `<div class="ai-block"><span class="ai-label">探究テーマの種</span><div>${escapeHtml(r.theme)}</div></div>` : ''}
+      <div class="ai-note">※あなたが書いた文をもとにAIが作ったヒントです。向き・不向きや進路を決めるものではありません。考えるきっかけとして使ってください。</div>`;
+    return;
+  }
+  if (state.aiLater || aiState === 'later') {
+    body.innerHTML = '<div class="ai-block">ヒントは、イベント後のメールでお届けします。少しだけお待ちください。</div>';
+    return;
+  }
+  const text = aiState === 'waiting'
+    ? '順番待ちです。もう少しで、あなたのヒントを作り始めます…'
+    : 'AIがあなたのヒントを作っています…（30秒ほどかかります）';
+  body.innerHTML = `<div class="ai-wait"><div class="loader-spin"></div><div>${text}</div></div>`;
+}
+
+async function fetchAiResult() {
+  if (state.aiResult || state.aiLater || aiState === 'loading') return;
+  clearTimeout(aiTimer);
+  aiState = 'loading';
+  renderAi();
+  try {
+    const res = await gasRun('getMyResult', EVENT_ID, state.clientId);
+    if (res && res.state === 'done') {
+      state.aiResult = res.result;
+      aiState = 'done';
+      saveState();
+    } else if (res && res.state === 'wait' && ++aiTries < AI_MAX_TRIES) {
+      aiState = 'waiting';
+      aiTimer = setTimeout(fetchAiResult, AI_POLL_MS);
+    } else {
+      state.aiLater = true;
+      aiState = 'later';
+      saveState();
+    }
+  } catch (err) {
+    // 通信の失敗は数回まで待ってやり直す（結果は消えない。だめならメールで届く）
+    if (++aiTries < AI_MAX_TRIES) {
+      aiState = 'waiting';
+      aiTimer = setTimeout(fetchAiResult, AI_POLL_MS);
+    } else {
+      aiState = 'later';
+    }
+  }
+  renderAi();
 }
 
 function escapeHtml(str) {
@@ -1607,7 +2009,7 @@ async function initApp() {
   }
   loadState();
   // すでに送信済みなら、通信せずに完了画面を出す（受付終了後も自分のまとめは見られる）
-  if (state.submitted && state.step === 4) { renderDoneScreen(); return; }
+  if (state.submitted && state.step === 4) { renderDoneScreen(); fetchAiResult(); return; }
 
   showLoading('読み込み中…');
   try {

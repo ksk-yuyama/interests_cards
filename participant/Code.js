@@ -5,8 +5,10 @@
  * デプロイ：次のユーザーとして実行＝自分（yuyama@aoaoi.jp）／アクセス＝全員（ログイン不要）
  * 参加者のURL：…/exec?event=イベントID（ファシリテーター用アプリの「イベント」で作り、受付中にしたものだけ回答できる）
  *
- * ⚠ 誰でも呼べる関数なので、ここに置くのは「受付中イベントへの回答の追記」と「進行の記録」だけ。
- *   読み出し（回答・メールアドレス・集計）は一切しない。集計はファシリテーター用アプリ（ドメイン内のみ）で行う。
+ * ⚠ 誰でも呼べる関数なので、ここに置くのは「受付中イベントへの回答の追記」「進行の記録」「自分のAIの結果」だけ。
+ *   自分の結果は、送信した端末だけが持つ client_id（推測できない24桁）で探す。メールアドレス・他人の回答・集計は返さない。
+ * Gemini：スクリプト プロパティに GEMINI_API_KEY（ファシリテーター用と同じキー）、GEMINI_RPM（任意。1分あたりの回数。既定8）
+ * Ai.js・Prompt.js は facilitator/ のコピー（_dev/sync_shared.sh）
  */
 
 // ファシリテーター用アプリの setupSheets() を実行したあと、ログに出るIDをここに入れて clasp push する
@@ -122,6 +124,51 @@ function submitWork(p) {
   });
 }
 
+/**
+ * 送信のあと：自分の回答のAIの結果を返す（なければ、その場で作る）
+ * 返す state：done＝結果あり／wait＝順番待ち（少し待ってもう一度）／later＝メールで届ける（要確認・エラー・キーなし）／none＝回答が見つからない
+ * 無料枠の回数制限に合わせ、1分あたり GEMINI_RPM 回（既定8）まで。超えた人には wait を返す
+ */
+function getMyResult(eventId, clientId) {
+  eventId = String(eventId || '');
+  clientId = String(clientId || '');
+  if (!RE_EVENT_ID.test(eventId) || !RE_CLIENT_ID.test(clientId)) throw new Error('BAD_REQUEST');
+
+  const sh = sheet_(SHEETS.resp);
+  const found = findMyRow_(sh, eventId, clientId);
+  if (!found) return { state: 'none' };
+  const st = String(found.obj.ai_status || AI_STATUS.pending);
+  if (st === AI_STATUS.done) return { state: 'done', result: publicResult_(found.obj) };
+  if (st === AI_STATUS.review || st === AI_STATUS.error) return { state: 'later' };
+  if (st === AI_STATUS.working && !isStale_(found.obj.ai_at)) return { state: 'wait' };
+
+  const props = PropertiesService.getScriptProperties();
+  const key = props.getProperty('GEMINI_API_KEY');
+  if (!key) return { state: 'later' };
+
+  // 自分の行を「処理中」にする（同じ人が何度押しても1回しか呼ばない）＋回数の枠を取る
+  const claimed = withLock_(() => {
+    const again = findMyRow_(sh, eventId, clientId);
+    const now = String(again.obj.ai_status || AI_STATUS.pending);
+    const free = now === AI_STATUS.pending || (now === AI_STATUS.working && isStale_(again.obj.ai_at));
+    if (!free || !takeSlot_(props)) return false;
+    sh.getRange(again.row, again.h.indexOf('ai_status') + 1).setValue(AI_STATUS.working);
+    sh.getRange(again.row, again.h.indexOf('ai_at') + 1).setValue(new Date());
+    return true;
+  });
+  if (!claimed) return { state: 'wait' };
+
+  const o = found.obj;
+  const entries = [1, 2, 3].map(n => ({ keyword: String(o['kw' + n] || ''), verb: String(o['verb' + n] || ''), sentence: String(o['sent' + n] || '') }));
+  const out = generateOne_(key, props.getProperty('GEMINI_MODEL') || DEFAULT_MODEL, entries, String(o.desired_field || ''));
+  withLock_(() => writeAiResult_(sh, found.row, found.h, out));
+  if (out.status !== AI_STATUS.done) return { state: 'later' };
+  return { state: 'done', result: publicResult_({
+    summary_comment: out.summary, field1_name: out.f1n, field1_reason: out.f1r,
+    field2_name: out.f2n, field2_reason: out.f2r, desired_field_hint: out.desiredHint, theme_hint: out.theme
+  }) };
+}
+
 /** エディタで1回だけ実行：権限を承認し、シートにつながるか確かめる（デプロイの前に） */
 function authorize() {
   const sh = sheet_(SHEETS.event);
@@ -131,6 +178,44 @@ function authorize() {
 /* ==========================================================================
    内部
    ========================================================================== */
+function findMyRow_(sh, eventId, clientId) {
+  if (sh.getLastRow() < 2) return null;
+  const h = headers_(sh);
+  const rows = sh.getRange(2, 1, sh.getLastRow() - 1, h.length).getValues();
+  const cE = h.indexOf('event_id'), cC = h.indexOf('client_id');
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (String(rows[i][cE]) === eventId && String(rows[i][cC]) === clientId) {
+      const obj = {};
+      h.forEach((k, j) => { obj[k] = rows[i][j]; });
+      return { row: i + 2, h: h, obj: obj };
+    }
+  }
+  return null;
+}
+
+/** 画面に返す項目だけ（メールアドレスなどは返さない） */
+function publicResult_(o) {
+  const t = v => String(v == null ? '' : v);
+  return {
+    summary: t(o.summary_comment),
+    fields: [[o.field1_name, o.field1_reason], [o.field2_name, o.field2_reason]]
+      .filter(f => t(f[0])).map(f => ({ name: t(f[0]), reason: t(f[1]) })),
+    desiredHint: t(o.desired_field_hint),
+    theme: t(o.theme_hint)
+  };
+}
+
+/** 1分あたりの呼び出し回数の枠を1つ取る（ロックの中で呼ぶ） */
+function takeSlot_(props) {
+  const limit = Math.max(1, Number(props.getProperty('GEMINI_RPM')) || 8);
+  const cache = CacheService.getScriptCache();
+  const key = 'rpm_' + Math.floor(Date.now() / 60000);
+  const used = Number(cache.get(key) || 0);
+  if (used >= limit) return false;
+  cache.put(key, String(used + 1), 120);
+  return true;
+}
+
 function ss_() {
   if (!SPREADSHEET_ID) throw new Error('NOT_CONFIGURED');
   return SpreadsheetApp.openById(SPREADSHEET_ID);
