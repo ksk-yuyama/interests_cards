@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<!-- UIベース：Gemini v2（aoi_self_analysis_ui_v2.html）／GAS連携：Claude引き継ぎ用 -->
+<base target="_top">
+<title>AOI 自己分析ゲーム</title>
+<style>
+/* ==========================================================================
+   1. DESIGN TOKENS & BASE STYLES (AOIブルー基調 / 大学カードクイズ統一仕様)
+   ========================================================================== */
+:root {
+  --aoi-blue: #38b6ff;
+  --aoi-blue-dark: #0095eb;
+  --aoi-blue-light: #e6f6ff;
+  --aoi-blue-pale: #f0f9ff;
+  --aoi-navy: #0d3b66;
+  --aoi-orange: #ff8c38;
+  --aoi-orange-dark: #e66e17;
+  --aoi-yellow: #ffd23f;
+  --aoi-green: #10b981;
+  --aoi-red: #ef4444;
+  --text-main: #1e293b;
+  --text-sub: #64748b;
+  --card-bg: #ffffff;
+  --border-color: #dbeafe;
+  --shadow-sm: 0 2px 8px rgba(13, 59, 102, 0.08);
+  --shadow-md: 0 6px 20px rgba(13, 59, 102, 0.12);
+  --radius-md: 14px;
+  --radius-lg: 20px;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  min-height: 100dvh;
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+  background: linear-gradient(180deg, var(--aoi-blue-pale) 0%, #ffffff 100%);
+  color: var(--text-main);
+  overflow-x: hidden;
+  touch-action: manipulation;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  border: none;
+  outline: none;
+}
+
+input, textarea {
+  font-family: inherit;
+  font-size: 16px; /* iOSズーム防止 */
+}
+
+/* 大文字モード（プロジェクター投影用） */
+body.large-text { font-size: 18px; }
+body.large-text .chip-btn { font-size: 16px; padding: 12px 16px; }
+
+/* 縦型9:16フレームモード（PC確認・撮影用） */
+body.frame-916 {
+  background: #0f172a;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 12px 0;
+}
+body.frame-916 #app-shell {
+  width: 390px;
+  height: 693px;
+  max-height: calc(100dvh - 24px);
+  border-radius: 28px;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.45);
+  border: 6px solid #1e293b;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: linear-gradient(180deg, var(--aoi-blue-pale) 0%, #ffffff 100%);
+}
+
+#app-shell {
+  width: 100%;
+  max-width: 520px;
+  min-height: 100dvh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* ==========================================================================
+   2. HEADER & STEPPER
+   ========================================================================== */
+.app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  border-bottom: 2px solid var(--aoi-blue-light);
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  gap: 8px;
+}
+
+.brand-title {
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--aoi-navy);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.brand-badge {
+  background: var(--aoi-blue);
+  color: #fff;
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.header-tools {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.tool-chip {
+  background: var(--aoi-blue-pale);
+  color: var(--aoi-navy);
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  padding: 5px 9px;
+  font-size: 11px;
+  font-weight: 700;
+}
+.tool-chip.active {
+  background: var(--aoi-blue);
+  color: #fff;
+  border-color: var(--aoi-blue);
+}
+
+.stepper {
+  display: flex;
+  gap: 6px;
+  padding: 10px 14px 0;
+}
+.step-pill {
+  flex: 1;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 6px 4px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #64748b;
+}
+.step-pill.active {
+  background: var(--aoi-blue);
+  color: #fff;
+}
+.step-pill.done {
+  background: var(--aoi-navy);
+  color: #fff;
+}
+
+/* ==========================================================================
+   3. COMMON COMPONENTS & SCREENS
+   ========================================================================== */
+.screen {
+  display: none;
+  flex: 1;
+  flex-direction: column;
+  padding: 14px;
+  gap: 12px;
+}
+.screen.active { display: flex; }
+
+.card {
+  background: var(--card-bg);
+  border: 2px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  box-shadow: var(--shadow-sm);
+}
+
+.btn-primary {
+  width: 100%;
+  background: linear-gradient(135deg, var(--aoi-blue) 0%, var(--aoi-blue-dark) 100%);
+  color: #fff;
+  font-weight: 800;
+  font-size: 15px;
+  padding: 14px 18px;
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 12px rgba(56, 182, 255, 0.35);
+}
+.btn-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.btn-orange {
+  width: 100%;
+  background: linear-gradient(135deg, var(--aoi-orange) 0%, var(--aoi-orange-dark) 100%);
+  color: #fff;
+  font-weight: 800;
+  font-size: 15px;
+  padding: 13px 18px;
+  border-radius: var(--radius-md);
+  box-shadow: 0 4px 12px rgba(255, 140, 56, 0.35);
+}
+.btn-outline {
+  width: 100%;
+  background: #fff;
+  color: var(--aoi-navy);
+  border: 2px solid var(--border-color);
+  font-weight: 700;
+  font-size: 13px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+}
+
+/* ==========================================================================
+   4. TOP SCREEN (ネタバレなし3STEP構成)
+   ========================================================================== */
+.hero-banner {
+  background: linear-gradient(135deg, var(--aoi-navy) 0%, #155e95 55%, var(--aoi-blue) 100%);
+  color: #fff;
+  border-radius: var(--radius-lg);
+  padding: 20px 18px;
+  box-shadow: var(--shadow-md);
+}
+.hero-tag {
+  display: inline-block;
+  background: var(--aoi-yellow);
+  color: var(--aoi-navy);
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 10px;
+  border-radius: 999px;
+  margin-bottom: 8px;
+}
+.hero-title {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.35;
+}
+.hero-sub {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.92;
+  line-height: 1.5;
+}
+
+.step-preview-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.step-preview-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #fff;
+  border: 2px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 12px 14px;
+}
+.step-preview-item.locked {
+  background: #f8fafc;
+  border-style: dashed;
+  opacity: 0.85;
+}
+.step-num-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: var(--aoi-blue);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+.step-preview-item.locked .step-num-badge {
+  background: #cbd5e1;
+  color: #475569;
+}
+.secret-tag {
+  display: inline-block;
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  margin-left: 6px;
+}
+
+/* ==========================================================================
+   5. STEP 1: 発散 (3分・6個以上・ひらがな1文字×2注意書き)
+   ========================================================================== */
+.timer-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--aoi-navy);
+  color: #fff;
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+}
+.timer-bar.overtime {
+  background: linear-gradient(135deg, #c2410c, var(--aoi-orange));
+}
+.timer-val {
+  font-size: 20px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: var(--aoi-yellow);
+}
+.progress-track {
+  width: 100%;
+  height: 8px;
+  background: var(--aoi-blue-light);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 6px;
+}
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--aoi-blue), var(--aoi-green));
+  transition: width 0.25s ease;
+}
+
+.input-row {
+  display: flex;
+  gap: 8px;
+}
+.input-row input {
+  flex: 1;
+  padding: 12px;
+  border: 2px solid var(--border-color);
+  border-radius: 12px;
+  outline: none;
+}
+.input-row input:focus { border-color: var(--aoi-blue); }
+.btn-add {
+  background: var(--aoi-blue);
+  color: #fff;
+  font-weight: 800;
+  padding: 0 18px;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+
+.hint-box {
+  background: var(--aoi-blue-pale);
+  border-left: 4px solid var(--aoi-blue);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--aoi-navy);
+  line-height: 1.5;
+}
+
+.soft-warning {
+  display: none;
+  background: #fffbeb;
+  border: 1.5px solid #f59e0b;
+  color: #92400e;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.soft-warning.show { display: block; }
+
+.tag-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 44px;
+}
+.kw-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #fff;
+  border: 1.5px solid var(--aoi-blue);
+  color: var(--aoi-navy);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 10px;
+  border-radius: 999px;
+}
+.kw-del {
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 14px;
+  padding: 0 2px;
+}
+
+/* ==========================================================================
+   6. STEP 2: 収束 (ランダム配置・1分＋超過表示・3つタップ)
+   ========================================================================== */
+.random-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  padding: 8px 0;
+}
+.chip-btn {
+  background: #fff;
+  border: 2px solid var(--border-color);
+  color: var(--aoi-navy);
+  font-size: 14px;
+  font-weight: 800;
+  padding: 10px 16px;
+  border-radius: 999px;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.1s ease, background 0.15s ease;
+}
+.chip-btn.selected {
+  background: var(--aoi-orange);
+  border-color: var(--aoi-orange-dark);
+  color: #fff;
+  transform: scale(1.04);
+}
+
+/* ==========================================================================
+   7. STEP 3: 動詞化と文作り (例3つ) & 完了入力
+   ========================================================================== */
+.example-toggle {
+  width: 100%;
+  background: var(--aoi-blue-light);
+  color: var(--aoi-navy);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 9px 12px;
+  border-radius: 10px;
+  text-align: left;
+}
+.example-panel {
+  display: none;
+  background: #fff;
+  border: 1.5px solid var(--border-color);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  margin-top: 6px;
+}
+.example-panel.open { display: block; }
+
+.verb-card {
+  background: #fff;
+  border: 2px solid var(--border-color);
+  border-radius: var(--radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.verb-card label {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-sub);
+  display: block;
+  margin-bottom: 3px;
+}
+.verb-card input {
+  width: 100%;
+  padding: 10px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 10px;
+}
+.verb-card input:focus { border-color: var(--aoi-blue); outline: none; }
+
+/* ==========================================================================
+   8. DONE SCREEN & 社内検証・ファシリテータープレビュー
+   ========================================================================== */
+.screenshot-card {
+  background: linear-gradient(180deg, #ffffff 0%, var(--aoi-blue-pale) 100%);
+  border: 2px solid var(--aoi-blue);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+}
+.summary-item {
+  background: #fff;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-top: 8px;
+  border-left: 4px solid var(--aoi-orange);
+  font-size: 13px;
+}
+
+.admin-accordion {
+  margin-top: 12px;
+  border: 2px dashed var(--aoi-orange);
+  border-radius: var(--radius-md);
+  background: #fff7ed;
+  padding: 10px;
+}
+.tab-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.tab-btn {
+  flex: 1;
+  padding: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  border-radius: 8px;
+  background: #fed7aa;
+  color: #9a3412;
+}
+.tab-btn.active {
+  background: var(--aoi-orange);
+  color: #fff;
+}
+.rank-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #fff;
+  padding: 8px 10px;
+  border-radius: 8px;
+  margin-bottom: 6px;
+  font-size: 13px;
+}
+.btn-exclude {
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 8px;
+  border-radius: 6px;
+}
+</style>
+</head>
+<body>
+<div id="app-shell">
+  <!-- HEADER -->
+  <header class="app-header">
+    <div class="brand-title">
+      <span class="brand-badge">AOI</span>
+      <span>自己分析ゲーム</span>
+    </div>
+    <div class="header-tools">
+      <button type="button" class="tool-chip" id="btn-frame" onclick="toggleFrame()">9:16枠</button>
+      <button type="button" class="tool-chip" id="btn-large" onclick="toggleLarge()">大文字</button>
+    </div>
+  </header>
+
+  <!-- STEPPER (未到達ステップはネタバレ防止で？？？表示) -->
+  <div class="stepper" id="stepper" style="display:none;">
+    <div class="step-pill" id="st-1">STEP 1 発散</div>
+    <div class="step-pill" id="st-2">STEP 2 ？？？</div>
+    <div class="step-pill" id="st-3">STEP 3 ？？？</div>
+  </div>
+
+  <!-- SCREEN 0: TOP (ネタバレなし) -->
+  <section class="screen active" id="screen-top">
+    <div class="hero-banner">
+      <span class="hero-tag">所要時間 約10分</span>
+      <h1 class="hero-title">3STEPで、あなたに合う<br>学部が見つかるかも？</h1>
+      <p class="hero-sub">直感で答えるだけの自己分析ワーク。終わったあとに、あなたの興味と学問のつながりをメールでお届けします。</p>
+    </div>
+
+    <div class="step-preview-list">
+      <div class="step-preview-item">
+        <div class="step-num-badge">1</div>
+        <div>
+          <div style="font-size:14px; font-weight:800; color:var(--aoi-navy);">まずは思いつくまま書き出そう</div>
+          <div style="font-size:12px; color:var(--text-sub);">制限時間3分・6個以上を目指そう！</div>
+        </div>
+      </div>
+      <div class="step-preview-item locked">
+        <div class="step-num-badge">🔒</div>
+        <div>
+          <div style="font-size:14px; font-weight:800; color:#475569;">STEP 2 <span class="secret-tag">ヒミツ</span></div>
+          <div style="font-size:12px; color:var(--text-sub);">STEP 1が終わるとオープン！</div>
+        </div>
+      </div>
+      <div class="step-preview-item locked">
+        <div class="step-num-badge">🔒</div>
+        <div>
+          <div style="font-size:14px; font-weight:800; color:#475569;">STEP 3 <span class="secret-tag">ヒミツ</span></div>
+          <div style="font-size:12px; color:var(--text-sub);">STEP 2が終わるとオープン！</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-top:auto; display:flex; flex-direction:column; gap:8px;">
+      <button type="button" class="btn-primary" onclick="startStep1()">スタートする</button>
+      <button type="button" class="btn-outline" onclick="loadDemoAndGoStep2()">【検証用】サンプルでSTEP 2から試す</button>
+    </div>
+  </section>
+
+  <!-- SCREEN 1: STEP 1 発散 -->
+  <section class="screen" id="screen-step1">
+    <div class="timer-bar">
+      <div>
+        <div style="font-size:11px; opacity:0.85;">STEP 1 発散タイム</div>
+        <div style="font-size:13px; font-weight:800;">興味あること・好きなこと・関心のあること</div>
+      </div>
+      <div class="timer-val" id="s1-timer">3:00</div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:800; color:var(--aoi-navy);">
+        <span>出した数：<span id="s1-count">0</span> / 6個以上</span>
+        <span id="s1-status" style="color:var(--aoi-orange-dark);">あと6個！</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="s1-progress" style="width:0%;"></div>
+      </div>
+
+      <div class="input-row" style="margin-top:12px;">
+        <input type="text" id="s1-input" placeholder="例：サッカー、映画、カフェ…" maxlength="30" onkeydown="if(event.key==='Enter'){addKeyword();}">
+        <button type="button" class="btn-add" onclick="addKeyword()">追加</button>
+      </div>
+
+      <!-- ひらがな1文字×2以上のゆるい注意書き -->
+      <div class="soft-warning" id="s1-hiragana-warn" style="margin-top:8px;">
+        💡 具体的な言葉（例：映画、バスケ、カフェなど）で書くと、このあとのステップがもっと面白くなるよ！
+      </div>
+
+      <div class="hint-box" style="margin-top:10px;">
+        <strong>ヒント：</strong>部活 ／ 好きな授業 ／ 最近楽しかったこと ／ つい時間を忘れること ／ よく見るYouTubeやSNS
+      </div>
+    </div>
+
+    <div class="tag-cloud" id="s1-tags"></div>
+
+    <div style="margin-top:auto; display:flex; flex-direction:column; gap:8px;">
+      <button type="button" class="btn-primary" id="btn-to-step2" disabled onclick="startStep2()">STEP 2 へ進む（6個以上で解放）</button>
+      <button type="button" class="btn-outline" id="btn-s1-rescue" style="display:none;" onclick="startStep2()">時間終了：今の数（3個以上）でSTEP 2へ進む</button>
+    </div>
+  </section>
+
+  <!-- SCREEN 2: STEP 2 収束 -->
+  <section class="screen" id="screen-step2">
+    <div class="timer-bar" id="s2-timer-bar">
+      <div>
+        <div style="font-size:11px; opacity:0.85;">STEP 2 収束タイム（直感で3つ！）</div>
+        <div style="font-size:13px; font-weight:800;">ピンときたものを3つタップ</div>
+      </div>
+      <div class="timer-val" id="s2-timer">1:00</div>
+    </div>
+
+    <div class="card">
+      <div style="font-size:12px; font-weight:800; color:var(--aoi-navy); margin-bottom:8px;">
+        選択中：<span id="s2-sel-count">0</span> / 3個（並びはランダムです）
+      </div>
+      <div class="random-grid" id="s2-grid"></div>
+    </div>
+
+    <div style="margin-top:auto;">
+      <button type="button" class="btn-orange" id="btn-to-step3" disabled onclick="startStep3()">この3つで STEP 3 へ進む</button>
+    </div>
+  </section>
+
+  <!-- SCREEN 3: STEP 3 動詞化と文作り + 完了時入力 -->
+  <section class="screen" id="screen-step3">
+    <div class="card">
+      <div style="font-size:14px; font-weight:900; color:var(--aoi-navy); margin-bottom:4px;">
+        STEP 3 「何をしている自分」が好き？
+      </div>
+      <div style="font-size:12px; color:var(--text-sub); line-height:1.45;">
+        選んだ3つを<strong>「動詞（〜する、〜う）」</strong>に言い換えて、短い文にしてみよう。
+      </div>
+      <button type="button" class="example-toggle" style="margin-top:8px;" onclick="toggleExamples()">
+        📖 書き方の例を見る（3パターン） ▼
+      </button>
+      <div class="example-panel" id="example-panel">
+        <div><strong>1. スポーツ系：</strong>サッカー → <strong>競う</strong> → 「試合で仲間と競うのが好き」</div>
+        <div><strong>2. 趣味系：</strong>映画 → <strong>考察する</strong> → 「観たあとに伏線を考察するのが好き」</div>
+        <div><strong>3. 日常系：</strong>カフェ → <strong>話す</strong> → 「落ち着いた空間で友達とじっくり話すのが好き」</div>
+      </div>
+    </div>
+
+    <div id="s3-forms" style="display:flex; flex-direction:column; gap:10px;"></div>
+
+    <!-- 完了時入力：メール（必須）＋志望学部（任意） -->
+    <div class="card">
+      <div style="font-size:13px; font-weight:900; color:var(--aoi-navy); margin-bottom:8px;">
+        最後に：結果をお届けするための情報
+      </div>
+      <div style="margin-bottom:10px;">
+        <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">メールアドレス <span style="color:var(--aoi-red);">*必須</span></label>
+        <input type="email" id="user-email" placeholder="example@gmail.com" style="width:100%; padding:10px; border:1.5px solid #cbd5e1; border-radius:10px;">
+      </div>
+      <div>
+        <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">今気になっている学部・分野（任意・未定でもOK）</label>
+        <input type="text" id="user-desired-field" placeholder="例：心理学部、国際系、まだ決まっていない" style="width:100%; padding:10px; border:1.5px solid #cbd5e1; border-radius:10px;">
+      </div>
+    </div>
+
+    <button type="button" class="btn-primary" onclick="submitWork()">完了して送信する</button>
+  </section>
+
+  <!-- SCREEN 4: 完了画面 & 社内検証プレビュー -->
+  <section class="screen" id="screen-done">
+    <div class="hero-banner" style="padding:16px;">
+      <span class="hero-tag">WORK COMPLETE!</span>
+      <h2 class="hero-title" style="font-size:18px;">お疲れさまでした！</h2>
+      <p class="hero-sub">あなたの「好きな行動」を記録しました。AIによる学問とのつながりヒントは、イベント後のメールでお届けします。</p>
+    </div>
+
+    <div class="screenshot-card">
+      <div style="font-size:12px; font-weight:800; color:var(--aoi-navy);">📸 自分のまとめ（スクショして保存OK）</div>
+      <div id="done-summary"></div>
+    </div>
+
+    <!-- 社内検証・ファシリテーター用プレビュー -->
+    <div class="admin-accordion">
+      <button type="button" style="width:100%; background:transparent; text-align:left; font-size:12px; font-weight:800; color:#9a3412;" onclick="toggleAdminPreview()">
+        🔧 【社内検証・デモ用】AI分析プレビュー ＆ 会場匿名集計 ▼
+      </button>
+      <div id="admin-preview-body" style="display:none; margin-top:10px;">
+        <div class="tab-row">
+          <button type="button" class="tab-btn active" id="tab-ai" onclick="switchAdminTab('ai')">事後メール用AI結果</button>
+          <button type="button" class="tab-btn" id="tab-agg" onclick="switchAdminTab('agg')">会場匿名集計</button>
+        </div>
+        <div id="panel-ai" style="background:#fff; border-radius:10px; padding:12px; font-size:12px; line-height:1.55;"></div>
+        <div id="panel-agg" style="display:none;">
+          <div style="font-size:11px; color:#9a3412; margin-bottom:6px;">※プロジェクター投影用。不適切なワードは「除外」で非表示にできます。</div>
+          <div id="agg-list"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+/* ==========================================================================
+   STATE & TIMER
+   ========================================================================== */
+const state = {
+  keywords: [],
+  selected: [],
+  entries: [],
+  email: '',
+  desiredField: '',
+  s1TimeLeft: 180,
+  s1TimerId: null,
+  s2Seconds: 60, // 0未満になったら超過時間としてカウント
+  s2TimerId: null,
+  excludedVerbs: new Set()
+};
+
+const HIRAGANA_ONE_CHAR = /^[ぁ-ん]$/;
+
+function toggleFrame() {
+  document.body.classList.toggle('frame-916');
+  document.getElementById('btn-frame').classList.toggle('active');
+}
+function toggleLarge() {
+  document.body.classList.toggle('large-text');
+  document.getElementById('btn-large').classList.toggle('active');
+}
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+  window.scrollTo(0, 0);
+}
+
+function updateStepper(step) {
+  const stepper = document.getElementById('stepper');
+  stepper.style.display = step > 0 ? 'flex' : 'none';
+  const s1 = document.getElementById('st-1');
+  const s2 = document.getElementById('st-2');
+  const s3 = document.getElementById('st-3');
+  [s1, s2, s3].forEach(el => el.classList.remove('active', 'done'));
+
+  if (step === 1) {
+    s1.classList.add('active');
+    s2.textContent = 'STEP 2 ？？？';
+    s3.textContent = 'STEP 3 ？？？';
+  } else if (step === 2) {
+    s1.classList.add('done');
+    s2.classList.add('active');
+    s2.textContent = 'STEP 2 収束';
+    s3.textContent = 'STEP 3 ？？？';
+  } else if (step >= 3) {
+    s1.classList.add('done');
+    s2.classList.add('done');
+    s2.textContent = 'STEP 2 収束';
+    s3.classList.add(step === 3 ? 'active' : 'done');
+    s3.textContent = 'STEP 3 動詞化';
+  }
+}
+
+/* ==========================================================================
+   STEP 1: 発散
+   ========================================================================== */
+function startStep1() {
+  showScreen('screen-step1');
+  updateStepper(1);
+  clearInterval(state.s1TimerId);
+  state.s1TimeLeft = 180;
+  renderS1Timer();
+  state.s1TimerId = setInterval(() => {
+    state.s1TimeLeft--;
+    if (state.s1TimeLeft <= 0) {
+      state.s1TimeLeft = 0;
+      clearInterval(state.s1TimerId);
+      renderS1Keywords(); // 救済ボタン判定を更新
+    }
+    renderS1Timer();
+  }, 1000);
+}
+
+function renderS1Timer() {
+  const m = Math.floor(state.s1TimeLeft / 60);
+  const s = String(state.s1TimeLeft % 60).padStart(2, '0');
+  document.getElementById('s1-timer').textContent = `${m}:${s}`;
+}
+
+function addKeyword() {
+  const input = document.getElementById('s1-input');
+  const val = input.value.trim();
+  if (!val) return;
+  if (state.keywords.includes(val)) {
+    input.value = '';
+    return;
+  }
+  state.keywords.push(val);
+  input.value = '';
+  renderS1Keywords();
+}
+
+function removeKeyword(idx) {
+  state.keywords.splice(idx, 1);
+  renderS1Keywords();
+}
+
+function renderS1Keywords() {
+  const count = state.keywords.length;
+  document.getElementById('s1-count').textContent = count;
+  const pct = Math.min(100, Math.round((count / 6) * 100));
+  document.getElementById('s1-progress').style.width = pct + '%';
+  document.getElementById('s1-status').textContent = count >= 6 ? 'クリア！もっと出してもOK' : `あと${6 - count}個！`;
+
+  // ひらがな1文字が2個以上で注意書き表示
+  const hiraganaOneCount = state.keywords.filter(k => HIRAGANA_ONE_CHAR.test(k)).length;
+  document.getElementById('s1-hiragana-warn').classList.toggle('show', hiraganaOneCount >= 2);
+
+  const tagsEl = document.getElementById('s1-tags');
+  tagsEl.innerHTML = state.keywords.map((kw, i) => `
+    <span class="kw-tag">${escapeHtml(kw)}<button type="button" class="kw-del" onclick="removeKeyword(${i})">×</button></span>
+  `).join('');
+
+  document.getElementById('btn-to-step2').disabled = count < 6;
+  // 3分経過後に3〜5個だった場合の救済ボタン
+  const showRescue = state.s1TimeLeft === 0 && count >= 3 && count < 6;
+  document.getElementById('btn-s1-rescue').style.display = showRescue ? 'block' : 'none';
+}
+
+/* ==========================================================================
+   STEP 2: 収束 (ランダム配置・1分＋超過表示)
+   ========================================================================== */
+function loadDemoAndGoStep2() {
+  state.keywords = ['サッカー', '映画', 'カフェ', '音楽', '旅行', 'ゲーム', '料理', '読書'];
+  startStep2();
+}
+
+function startStep2() {
+  clearInterval(state.s1TimerId);
+  state.selected = [];
+  showScreen('screen-step2');
+  updateStepper(2);
+
+  // Fisher-Yates シャッフル
+  const shuffled = [...state.keywords];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+
+  const grid = document.getElementById('s2-grid');
+  grid.innerHTML = shuffled.map(kw => `
+    <button type="button" class="chip-btn" onclick="toggleSelect(this, '${escapeAttr(kw)}')">${escapeHtml(kw)}</button>
+  `).join('');
+  updateS2Selection();
+
+  // 1分タイマー＋超過カウントアップ
+  clearInterval(state.s2TimerId);
+  state.s2Seconds = 60;
+  renderS2Timer();
+  state.s2TimerId = setInterval(() => {
+    state.s2Seconds--;
+    renderS2Timer();
+  }, 1000);
+}
+
+function renderS2Timer() {
+  const bar = document.getElementById('s2-timer-bar');
+  const el = document.getElementById('s2-timer');
+  if (state.s2Seconds >= 0) {
+    bar.classList.remove('overtime');
+    const m = Math.floor(state.s2Seconds / 60);
+    const s = String(state.s2Seconds % 60).padStart(2, '0');
+    el.textContent = `${m}:${s}`;
+  } else {
+    bar.classList.add('overtime');
+    const over = Math.abs(state.s2Seconds);
+    const m = Math.floor(over / 60);
+    const s = String(over % 60).padStart(2, '0');
+    el.textContent = `超過 +${m}:${s}`;
+  }
+}
+
+function toggleSelect(btn, kw) {
+  const idx = state.selected.indexOf(kw);
+  if (idx >= 0) {
+    state.selected.splice(idx, 1);
+    btn.classList.remove('selected');
+  } else {
+    if (state.selected.length >= 3) return;
+    state.selected.push(kw);
+    btn.classList.add('selected');
+  }
+  updateS2Selection();
+}
+
+function updateS2Selection() {
+  document.getElementById('s2-sel-count').textContent = state.selected.length;
+  document.getElementById('btn-to-step3').disabled = state.selected.length !== 3;
+}
+
+/* ==========================================================================
+   STEP 3: 動詞化と文作り
+   ========================================================================== */
+function toggleExamples() {
+  document.getElementById('example-panel').classList.toggle('open');
+}
+
+function startStep3() {
+  clearInterval(state.s2TimerId);
+  showScreen('screen-step3');
+  updateStepper(3);
+
+  const container = document.getElementById('s3-forms');
+  container.innerHTML = state.selected.map((kw, i) => `
+    <div class="verb-card">
+      <div style="font-size:14px; font-weight:900; color:var(--aoi-navy);">${i + 1}. キーワード：${escapeHtml(kw)}</div>
+      <div>
+        <label>動詞にする（※「〜する」「〜う」など動きを表す言葉にしてみよう）</label>
+        <input type="text" id="verb-${i}" placeholder="例：競う / 考察する / 話す" maxlength="20">
+      </div>
+      <div>
+        <label>動詞を使って文にする</label>
+        <input type="text" id="sent-${i}" placeholder="例：試合で仲間と競うのが好き" maxlength="80">
+      </div>
+    </div>
+  `).join('');
+}
+
+function submitWork() {
+  const entries = [];
+  for (let i = 0; i < 3; i++) {
+    const verb = document.getElementById(`verb-${i}`).value.trim();
+    const sentence = document.getElementById(`sent-${i}`).value.trim();
+    if (!verb || !sentence) {
+      alert(`${i + 1}つ目の「動詞」と「文」を入力してください。`);
+      return;
+    }
+    entries.push({ keyword: state.selected[i], verb, sentence });
+  }
+  const email = document.getElementById('user-email').value.trim();
+  if (!email || !email.includes('@')) {
+    alert('正しいメールアドレスを入力してください。');
+    return;
+  }
+  const desiredField = document.getElementById('user-desired-field').value.trim();
+
+  state.entries = entries;
+  state.email = email;
+  state.desiredField = desiredField;
+
+  // TODO: GAS連携時はここで google.script.run.submitResult({ keywords: state.keywords, entries, email, desiredField }) を呼び出す
+  renderDoneScreen();
+  showScreen('screen-done');
+  updateStepper(4);
+}
+
+/* ==========================================================================
+   DONE SCREEN & 社内検証プレビュー
+   ========================================================================== */
+function renderDoneScreen() {
+  document.getElementById('done-summary').innerHTML = state.entries.map(e => `
+    <div class="summary-item">
+      <div><strong>${escapeHtml(e.keyword)}</strong> → <span style="color:var(--aoi-orange-dark); font-weight:800;">${escapeHtml(e.verb)}</span></div>
+      <div style="margin-top:2px;">「${escapeHtml(e.sentence)}」</div>
+    </div>
+  `).join('');
+
+  // モックAI結果（本番はGAS側でGemini APIからJSON取得）
+  const verbs = state.entries.map(e => e.verb).join('・');
+  const desiredHtml = state.desiredField
+    ? `<div style="margin-top:8px; padding:8px; background:#f0f9ff; border-radius:8px;"><strong>【気になる分野（${escapeHtml(state.desiredField)}）との接点ヒント】</strong><br>「${escapeHtml(verbs)}」という行動の視点を活かすと、${escapeHtml(state.desiredField)}の中でも自分ならではの探究テーマが見つかるかもしれません。</div>`
+    : '';
+  document.getElementById('panel-ai').innerHTML = `
+    <div><strong>好きな行動の傾向：</strong>「${escapeHtml(verbs)}」といった動きに楽しさを感じているようです。</div>
+    <div style="margin-top:6px;"><strong>つながりそうな学問系統（例）：</strong>社会・メディア・観光学 ／ 心理・教育・人間科学</div>
+    ${desiredHtml}
+  `;
+
+  renderAggList();
+}
+
+function renderAggList() {
+  const mockCounts = [
+    { verb: '話す', count: 12 },
+    { verb: '調べる', count: 9 },
+    { verb: '作る', count: 8 },
+    { verb: '競う', count: 6 },
+    { verb: '考察する', count: 5 }
+  ];
+  state.entries.forEach(e => {
+    const found = mockCounts.find(m => m.verb === e.verb);
+    if (found) found.count++;
+    else mockCounts.push({ verb: e.verb, count: 1 });
+  });
+  mockCounts.sort((a, b) => b.count - a.count);
+
+  const visible = mockCounts.filter(m => !state.excludedVerbs.has(m.verb)).slice(0, 5);
+  document.getElementById('agg-list').innerHTML = visible.map((item, idx) => `
+    <div class="rank-row">
+      <span><strong>${idx + 1}位：</strong>${escapeHtml(item.verb)}（${item.count}人）</span>
+      <button type="button" class="btn-exclude" onclick="excludeVerb('${escapeAttr(item.verb)}')">除外</button>
+    </div>
+  `).join('');
+}
+
+function excludeVerb(verb) {
+  state.excludedVerbs.add(verb);
+  renderAggList();
+}
+
+function toggleAdminPreview() {
+  const el = document.getElementById('admin-preview-body');
+  el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
+function switchAdminTab(tab) {
+  document.getElementById('tab-ai').classList.toggle('active', tab === 'ai');
+  document.getElementById('tab-agg').classList.toggle('active', tab === 'agg');
+  document.getElementById('panel-ai').style.display = tab === 'ai' ? 'block' : 'none';
+  document.getElementById('panel-agg').style.display = tab === 'agg' ? 'block' : 'none';
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+}
+function escapeAttr(str) {
+  return String(str).replace(/'/g, "\'");
+}
+</script>
+</body>
+</html>

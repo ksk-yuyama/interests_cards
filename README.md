@@ -11,7 +11,7 @@
 | 持つファイル | ドライブ `01_UI案/` の中だけ | ドライブ `02_本番/` と、このフォルダ |
 | 触らないもの | `02_本番/` | `01_UI案/`（読むだけ） |
 
-**UIの担当は未確定**（引き継ぎ書では Claude に一式を依頼している）。
+UIの原本は Gemini の `_ui/aoi_self_analysis_ui_v2.html`。本番に取り込むときの直し（#1〜#8）は湯山さん了承済み（2026-11-29）。
 
 ## 受け渡し
 
@@ -45,26 +45,52 @@ git subtree push --prefix=apps-script/self-analysis self-analysis main
 
 `git push` で main を送らない（マーケのリポジトリ全体が出る）。
 
-## 設計の方針（案・2026-11-29）
+## 構成（2026-11-29 実装）
 
-| | 大学カードクイズ | 自己分析ゲーム |
+アプリは2つ。**同じスプレッドシートを使う別々のGASプロジェクト**にしている（公開範囲が違うため）。
+
+| | 参加者用 `participant/` | ファシリテーター用 `facilitator/` |
 |---|---|---|
-| 使う人 | 社内スタッフ（Googleログイン） | **社外の高校生（ログインなし）** |
-| 公開範囲 | ドメイン内 | 参加者用＝**全員**／ファシリテーター用＝ドメイン内 |
-| 集めるもの | スタッフのメールと点数 | **未成年のメールアドレス＋自由記述** |
-| 外部送信 | なし | **Gemini API**（無料枠は学習に使われるため使わない） |
+| 使う人 | 社外の高校生（ログインなし） | 社用アカウント。AI・メールは MANAGERS（yuyama@aoaoi.jp）だけ |
+| 公開範囲 | 全員（`ANYONE_ANONYMOUS`） | ドメイン内（`DOMAIN`） |
+| サーバーの関数 | イベント情報、進行の記録、回答の追記だけ（読み出しはしない） | 進行・動詞トップ5・除外・受付の開け閉め・イベント作成／AI一括実行・結果確認・差し込みシート作成 |
+| ファイル | `Code.js` `index.html`（Gemini v2 に #1〜#8 の直し）`Logo.html` | `Code.js` `Prompt.js` `index.html` `Logo.html` |
 
-- **参加者用とファシリテーター用でアプリを分ける**（集計画面・除外機能を誰でも触れる状態にしない）
-- 入力画面で利用目的を示し、同意をもらう（個人情報保護法）
-- AIが `needs_review: true` を返した回答、不適切な語を含む回答は、メールに差し込む前に人が見る
-- 事後メールは、AIの結果をシートに出し、人が確認してから差し込む案を推奨（自動送信はしない）
-- AIのプロンプト案は `仕様/AIプロンプト_案.md`
+- 参加者のURL：`…/exec?event=イベントID`。受付中のイベントにしか回答できない（開け閉めはファシリテーター画面。反映まで最大30秒）
+- 入力はスマホの中に一時保存する（再読み込み・タブ切り替えでも続きから）。送信は1端末1回
+- AIは送信時に呼ばない。イベント後にファシリテーター画面の「AIを実行」でまとめて付ける（1回約4分半まで。残りは再実行）
+- AIの返事は点検して、断定の言い回し・12系統にない名称・書き方の例の丸写し・AIが要確認とした回答を「要確認」で止める。要確認は人がOKしたものだけメールに入れる
+- 「差し込み用シートを作る」で、メールアドレスと本文をシート `差し込み_イベントID` に書き出す。**メールの送信はしない**（いつものメールに差し込む）
+
+### スプレッドシート `2026_MK_自己分析ゲーム`（湯山さんのマイドライブ・共有なし）
+
+| シート | 列 |
+|---|---|
+| イベント | `event_id` `name` `date` `is_open` `memo` |
+| 回答 | `submitted_at` `event_id` `client_id` `email` `consent` `desired_field` `keywords` `kw1〜3` `verb1〜3` `sent1〜3` `ai_status`（未処理／完了／要確認／エラー）`needs_review` `review_reason` `approved` `summary_comment` `field1_name` `field1_reason` `field2_name` `field2_reason` `desired_field_hint` `theme_hint` `ai_at` `ai_raw` |
+| 進行 | `at` `event_id` `client_id` `step`（1／2／3／done） |
+| 除外 | `event_id` `verb` `at` `by` |
+
+### ローカル確認
+
+`python3 _dev/build_preview.py` → `_dev/preview_participant.html?event=test` と `_dev/preview_facilitator.html`。
+本物の Code.js をモックのシートで動かす。シートはブラウザに保存されるので、参加者用で送った回答がファシリテーター用に出る。
+`?reset=1`（初期化）`?as=staff@aoaoi.work`（管理者以外）`?ai=ng|bad|error`（AIの返事を変える）`?nokey=1`
+
+## 初回の公開手順（湯山さんのアカウントで）
+
+1. ファシリテーター用：`cd facilitator` → `clasp create --type standalone --title "自己分析ゲーム ファシリテーター" --rootDir .` → `clasp push`
+2. エディタで `setupSheets` を実行 → ログのIDを `participant/Code.js` の `SPREADSHEET_ID` に入れる
+3. 参加者用：`cd participant` → `clasp create --type standalone --title "AOI 自己分析ゲーム" --rootDir .` → `clasp push` → エディタで `authorize` を実行（権限の承認）→ デプロイ（全員）
+4. ファシリテーター用のスクリプト プロパティに `GEMINI_API_KEY`（必須）、`PARTICIPANT_URL`（参加者用の …/exec）、`GEMINI_MODEL`（任意。既定 `gemini-2.5-flash`）を入れる → エディタで `testGemini` → デプロイ（ドメイン内）
+5. ファシリテーター画面の `test` イベントで、スマホから一通り試す。本番のイベントは「受付・イベント」で作る
+
+⚠ Workspace の管理設定で「ドメイン外にウェブアプリを公開できない」になっていると、3の「全員」が選べない。その場合は管理者に確認する。
 
 ## 未決
 
 1. 最初に使うイベントと日付
-2. UIの担当（Gemini か Claude か）。プロトタイプv2のHTMLの有無
-3. Gemini API の契約（APIキーの発行者。無料枠は使わない）
-4. 事後メールの送り方（人が確認して差し込む／GASから自動送信）
-5. AOI公式の12学部系統の正式名称
-6. プロンプトは `仕様/AIプロンプト_案.md` の「合わせた版」でよいか／志望学部を入力画面で聞くか
+2. Gemini API の契約（APIキーの発行者。**無料枠は入力が学習に使われるので使わない**）
+3. 事後メールの差し込み先（Account Engagement か Gmail か）。いまはシートに書き出すところまで
+4. AOI公式の12学部系統の正式名称（`facilitator/Prompt.js` の `FIELD_LIST` と `仕様/AIプロンプト_案.md`）
+5. 同意文の文面の確認（参加者用 STEP 3 の「入力した内容の使い道」）。AIへの送信を含むので、法務にも確認したい

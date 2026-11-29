@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<!-- 自己分析ゲーム ファシリテーター用（Claude 2026-11-29）。正本は apps-script/self-analysis/facilitator/ -->
+<base target="_top">
+<title>自己分析ゲーム｜ファシリテーター</title>
+<style>
+:root {
+  --aoi-blue: #38b6ff;
+  --aoi-blue-dark: #0A6BAA;
+  --aoi-blue-light: #e6f6ff;
+  --aoi-blue-pale: #f0f9ff;
+  --aoi-navy: #12243D;
+  --aoi-orange: #ff8c38;
+  --aoi-red: #ef4444;
+  --aoi-green: #10b981;
+  --text-sub: #64748b;
+  --border: #dbeafe;
+  --radius: 14px;
+  --shadow: 0 4px 14px rgba(13, 59, 102, 0.10);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; min-height: 100vh; }
+body {
+  font-family: "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", Meiryo, sans-serif;
+  background: linear-gradient(180deg, var(--aoi-blue-pale) 0%, #fff 100%);
+  color: var(--aoi-navy);
+}
+button, select, input { font-family: inherit; font-size: 14px; }
+button { cursor: pointer; border: none; touch-action: manipulation; }
+#shell { max-width: 980px; margin: 0 auto; padding: 0 14px 40px; }
+
+header {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 12px 0; border-bottom: 2px solid var(--aoi-blue-light);
+}
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 900; font-size: 15px; }
+.brand img { height: 26px; }
+.ev-select { display: flex; gap: 6px; align-items: center; }
+select { padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 10px; background: #fff; max-width: 260px; }
+.btn { padding: 9px 14px; border-radius: 10px; font-weight: 800; background: var(--aoi-blue-dark); color: #fff; }
+.btn.sub { background: #fff; color: var(--aoi-navy); border: 1.5px solid var(--border); }
+.btn.warn { background: var(--aoi-red); }
+.btn:disabled { opacity: 0.5; cursor: default; }
+
+.tabs { display: flex; gap: 6px; margin: 14px 0; flex-wrap: wrap; }
+.tab { padding: 8px 14px; border-radius: 999px; background: #e2e8f0; color: #475569; font-weight: 800; font-size: 13px; }
+.tab.active { background: var(--aoi-blue); color: var(--aoi-navy); }
+.panel { display: none; }
+.panel.active { display: block; }
+.card { background: #fff; border: 2px solid var(--border); border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow); margin-bottom: 14px; }
+.card h2 { font-size: 15px; margin: 0 0 10px; }
+.muted { color: var(--text-sub); font-size: 12px; }
+
+/* 会場画面（投影用） */
+.stage-title { font-size: 22px; font-weight: 900; margin: 4px 0 2px; }
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.stat { background: var(--aoi-blue-pale); border: 1.5px solid var(--border); border-radius: 12px; padding: 12px 8px; text-align: center; }
+.stat .num { font-size: 34px; font-weight: 900; color: var(--aoi-blue-dark); line-height: 1.1; }
+.stat .lbl { font-size: 12px; font-weight: 800; color: var(--text-sub); }
+.stat.done { background: var(--aoi-blue); border-color: var(--aoi-blue); }
+.stat.done .num, .stat.done .lbl { color: var(--aoi-navy); }
+.rank { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-bottom: 1px dashed var(--border); }
+.rank:last-child { border-bottom: none; }
+.rank .pos { width: 40px; height: 40px; border-radius: 50%; background: var(--aoi-blue); color: var(--aoi-navy); font-weight: 900; display: flex; align-items: center; justify-content: center; font-size: 18px; flex: 0 0 auto; }
+.rank .word { font-size: 26px; font-weight: 900; flex: 1; word-break: break-all; }
+.rank .cnt { font-size: 15px; font-weight: 800; color: var(--text-sub); }
+.x-btn { background: #fee2e2; color: #b91c1c; font-size: 12px; font-weight: 800; padding: 6px 10px; border-radius: 8px; }
+.back-btn { background: #e2e8f0; color: #334155; font-size: 12px; font-weight: 800; padding: 4px 8px; border-radius: 8px; margin-left: 6px; }
+.links { display: flex; flex-wrap: wrap; gap: 8px; }
+.link-chip { background: var(--aoi-blue-pale); border: 1.5px solid var(--border); border-radius: 999px; padding: 8px 12px; font-weight: 800; font-size: 15px; }
+body.stage .ops-only { display: none !important; }
+
+/* 運営 */
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.row input { padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 10px; }
+.pill { display: inline-block; font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 999px; }
+.pill.open { background: #dcfce7; color: #166534; }
+.pill.closed { background: #e2e8f0; color: #475569; }
+.url-box { word-break: break-all; font-size: 12px; background: var(--aoi-blue-pale); border-radius: 8px; padding: 8px 10px; margin-top: 8px; }
+.ai-counts { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.ai-counts span { background: var(--aoi-blue-pale); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; font-weight: 800; }
+.item { border: 1.5px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 10px; font-size: 13px; line-height: 1.6; }
+.item.st-review { border-color: var(--aoi-orange); background: #fffaf3; }
+.item.st-error { border-color: var(--aoi-red); background: #fff5f5; }
+.item .head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-weight: 800; }
+.item .reason { color: #9a3412; font-weight: 800; font-size: 12px; }
+.item ul { margin: 4px 0; padding-left: 1.2em; }
+.filter { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.filter button { padding: 6px 10px; border-radius: 999px; background: #e2e8f0; font-weight: 800; font-size: 12px; color: #475569; }
+.filter button.active { background: var(--aoi-navy); color: #fff; }
+
+#loading { position: fixed; inset: 0; background: rgba(240, 249, 255, 0.85); display: flex; align-items: center; justify-content: center; font-weight: 800; z-index: 100; }
+#loading[hidden] { display: none; }
+#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--aoi-navy); color: #fff; padding: 10px 14px; border-radius: 12px; font-size: 13px; font-weight: 700; opacity: 0; transition: opacity 0.2s; z-index: 110; max-width: calc(100% - 32px); pointer-events: none; }
+#toast.show { opacity: 1; }
+#toast.ng { background: var(--aoi-red); }
+
+@media (max-width: 640px) {
+  .stats { grid-template-columns: repeat(3, 1fr); }
+  .rank .word { font-size: 20px; }
+}
+</style>
+</head>
+<body>
+<div id="shell">
+  <header>
+    <div class="brand"><img id="logo" alt="AOI" hidden><span>自己分析ゲーム｜ファシリテーター</span></div>
+    <div class="ev-select">
+      <select id="ev-select" onchange="selectEvent(this.value)"></select>
+      <button type="button" class="btn sub" onclick="refresh()">更新</button>
+    </div>
+  </header>
+
+  <div class="tabs ops-only">
+    <button type="button" class="tab active" data-tab="stage">会場画面（投影OK）</button>
+    <button type="button" class="tab" data-tab="ops">受付・イベント</button>
+    <? if (isManager) { ?><button type="button" class="tab" data-tab="ai">AI・事後メール（投影しない）</button><? } ?>
+  </div>
+
+  <!-- 会場画面：匿名の集計だけ -->
+  <section class="panel active" id="panel-stage">
+    <div class="row ops-only" style="justify-content:space-between; margin-bottom:10px;">
+      <label class="muted"><input type="checkbox" id="auto" checked onchange="setAuto()"> 10秒ごとに自動更新</label>
+      <button type="button" class="btn sub" onclick="toggleStage()">投影モード（操作ボタンを隠す）</button>
+    </div>
+    <div class="card">
+      <div class="stage-title" id="stage-name">—</div>
+      <div class="muted">個人の名前・文は表示しません</div>
+      <div class="stats" style="margin-top:12px;">
+        <div class="stat"><div class="num" id="n-step1">0</div><div class="lbl">STEP 1</div></div>
+        <div class="stat"><div class="num" id="n-step2">0</div><div class="lbl">STEP 2</div></div>
+        <div class="stat"><div class="num" id="n-step3">0</div><div class="lbl">STEP 3</div></div>
+        <div class="stat done"><div class="num" id="n-done">0</div><div class="lbl">完了</div></div>
+        <div class="stat"><div class="num" id="n-started">0</div><div class="lbl">参加</div></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>みんなの動詞 トップ5</h2>
+      <div id="top-verbs"><div class="muted">まだ回答がありません</div></div>
+      <div class="muted ops-only" id="excluded-box" style="margin-top:10px;"></div>
+    </div>
+    <div class="card" id="links-card" hidden>
+      <h2>動詞 × 学問のつながり（匿名の例）</h2>
+      <div class="links" id="links"></div>
+    </div>
+  </section>
+
+  <!-- 受付・イベント -->
+  <section class="panel ops-only" id="panel-ops">
+    <div class="card">
+      <h2>このイベントの受付</h2>
+      <div class="row">
+        <span class="pill closed" id="open-pill">—</span>
+        <button type="button" class="btn" id="btn-open" onclick="setOpen(true)">受付を開始</button>
+        <button type="button" class="btn warn" id="btn-close" onclick="setOpen(false)">受付を終了</button>
+      </div>
+      <div class="muted" style="margin-top:6px;">参加者の画面に反映されるまで、最大30秒かかります。終了しても、送信済みの人は自分のまとめを見られます。</div>
+      <div class="url-box" id="url-box" hidden></div>
+    </div>
+    <div class="card">
+      <h2>イベントを作る</h2>
+      <div class="row">
+        <input id="new-id" placeholder="ID（英数字。例：1204start）" maxlength="32" style="width:210px;">
+        <input id="new-name" placeholder="イベント名（例：12/4 スタート講座）" maxlength="60" style="flex:1; min-width:200px;">
+        <input id="new-date" type="date">
+        <button type="button" class="btn" onclick="onCreateEvent()">作る</button>
+      </div>
+      <div class="muted" style="margin-top:6px;">IDは参加者URLの「?event=」に入ります。作った直後は受付停止の状態です。</div>
+    </div>
+  </section>
+
+  <? if (isManager) { ?>
+  <!-- AI・事後メール（MANAGERSだけ） -->
+  <section class="panel ops-only" id="panel-ai">
+    <div class="card">
+      <h2>1. AIでヒントを作る</h2>
+      <div class="muted">未処理とエラーの回答だけを処理します。1回で約4分半まで。残りがあれば、もう一度押してください。</div>
+      <div class="ai-counts" id="ai-counts"></div>
+      <button type="button" class="btn" id="btn-ai" onclick="onRunAi()">AIを実行</button>
+    </div>
+    <div class="card">
+      <h2>2. 結果を確認する</h2>
+      <div class="muted">「要確認」は、AIが判断に迷ったもの、断定の言い回しが入ったもの、書き方の例をそのまま写したものです。中身を読み、メールに入れてよければ「OK」を押してください。文を直すときはスプレッドシートで直接直します。</div>
+      <div class="filter" id="filter" style="margin-top:10px;">
+        <button type="button" data-f="all" class="active">すべて</button>
+        <button type="button" data-f="要確認">要確認</button>
+        <button type="button" data-f="エラー">エラー</button>
+        <button type="button" data-f="完了">完了</button>
+        <button type="button" data-f="未処理">未処理</button>
+      </div>
+      <div id="review-list"><div class="muted">「読み込む」を押してください</div></div>
+      <button type="button" class="btn sub" onclick="loadReview()">読み込む</button>
+    </div>
+    <div class="card">
+      <h2>3. 事後メール用のシートを作る</h2>
+      <div class="muted">AIが完了したもの、要確認でOKにしたものだけを、メールアドレスと本文の形でスプレッドシートに書き出します（毎回作り直します）。メールの送信はしません。</div>
+      <button type="button" class="btn" style="margin-top:8px;" onclick="buildMail()">差し込み用シートを作る</button>
+      <div class="url-box" id="mail-result" hidden></div>
+    </div>
+  </section>
+  <? } ?>
+</div>
+
+<div id="loading" hidden>処理しています…</div>
+<div id="toast"></div>
+
+<?!= include_('Logo') ?>
+<script>
+const IS_MANAGER = <?= isManager ? 'true' : 'false' ?>;
+let current = { eventId: '', data: null };
+let autoTimer = null;
+let reviewItems = [];
+let reviewFilter = 'all';
+
+const ERRORS = {
+  FORBIDDEN: '権限がありません。',
+  NOT_CONFIGURED: 'スプレッドシートがまだありません。エディタで setupSheets を実行してください。',
+  NO_API_KEY: 'スクリプト プロパティに GEMINI_API_KEY が入っていません。',
+  DUPLICATE_EVENT: '同じIDのイベントがすでにあります。',
+  EVENT_NOT_FOUND: 'イベントが見つかりません。',
+  BAD_REQUEST: '入力を確認してください（IDは英数字・-・_ で32文字まで）。',
+  BUSY: '混み合っています。少し待ってからもう一度。',
+  TIMEOUT: '時間がかかっています。少し待ってから「更新」を押してください。'
+};
+function errMsg(e) {
+  const m = String((e && e.message) || e || '');
+  const k = Object.keys(ERRORS).find(x => m.indexOf(x) !== -1);
+  return k ? ERRORS[k] : 'エラー：' + m.slice(0, 120);
+}
+function gasRun(fn, ...args) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('TIMEOUT')), fn === 'runAi' ? 330000 : 30000);
+    google.script.run
+      .withSuccessHandler(r => { clearTimeout(t); resolve(r); })
+      .withFailureHandler(e => { clearTimeout(t); reject(e); })[fn](...args);
+  });
+}
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+let toastTimer;
+function toast(m, ng) {
+  const el = document.getElementById('toast');
+  el.textContent = m;
+  el.classList.toggle('ng', !!ng);
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 4000);
+}
+function loading(on, text) {
+  const el = document.getElementById('loading');
+  el.textContent = text || '処理しています…';
+  el.hidden = !on;
+}
+
+/* タブ */
+document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'panel-' + b.dataset.tab));
+}));
+function toggleStage() {
+  document.body.classList.toggle('stage');
+  if (document.body.classList.contains('stage')) toast('投影モード：画面をダブルクリックで戻ります');
+}
+document.addEventListener('dblclick', () => { if (document.body.classList.contains('stage')) document.body.classList.remove('stage'); });
+
+/* ダッシュボード */
+async function refresh(silent) {
+  try {
+    if (!silent) loading(true, '読み込み中…');
+    const d = await gasRun('getDashboard', current.eventId);
+    current.data = d;
+    if (d.event) current.eventId = d.event.id;
+    render(d);
+  } catch (e) {
+    if (!silent) toast(errMsg(e), true);
+  } finally {
+    if (!silent) loading(false);
+  }
+}
+function selectEvent(id) { current.eventId = id; reviewItems = []; renderReview(); refresh(); }
+function setAuto() {
+  clearInterval(autoTimer);
+  if (document.getElementById('auto').checked) autoTimer = setInterval(() => refresh(true), 10000);
+}
+
+function render(d) {
+  const sel = document.getElementById('ev-select');
+  sel.innerHTML = d.events.length
+    ? d.events.slice().reverse().map(e => `<option value="${esc(e.id)}"${d.event && e.id === d.event.id ? ' selected' : ''}>${esc(e.name || e.id)}${e.date ? '（' + esc(e.date) + '）' : ''}</option>`).join('')
+    : '<option value="">イベントがありません</option>';
+  const ev = d.event;
+  document.getElementById('stage-name').textContent = ev ? ev.name || ev.id : 'イベントを作ってください';
+  const p = d.progress || { started: 0, step1: 0, step2: 0, step3: 0, done: 0 };
+  ['started', 'step1', 'step2', 'step3', 'done'].forEach(k => { document.getElementById('n-' + k).textContent = p[k]; });
+
+  const top = d.topVerbs || [];
+  document.getElementById('top-verbs').innerHTML = top.length ? top.map((v, i) => `
+    <div class="rank">
+      <div class="pos">${i + 1}</div>
+      <div class="word">${esc(v.verb)}</div>
+      <div class="cnt">${v.count}</div>
+      <button type="button" class="x-btn ops-only" data-exclude="${esc(v.key)}">除外</button>
+    </div>`).join('') : '<div class="muted">まだ回答がありません</div>';
+  const ex = d.excludedVerbs || [];
+  document.getElementById('excluded-box').innerHTML = ex.length
+    ? '除外中：' + ex.map(v => `${esc(v.verb)}<button type="button" class="back-btn" data-restore="${esc(v.key)}">戻す</button>`).join('　')
+    : '';
+  const links = d.links || [];
+  document.getElementById('links-card').hidden = !links.length;
+  document.getElementById('links').innerHTML = links.map(l => `<span class="link-chip">${esc(l.verb)} → ${esc(l.field)}</span>`).join('');
+
+  const pill = document.getElementById('open-pill');
+  pill.textContent = ev ? (ev.isOpen ? '受付中' : '受付停止') : '—';
+  pill.className = 'pill ' + (ev && ev.isOpen ? 'open' : 'closed');
+  document.getElementById('btn-open').disabled = !ev || ev.isOpen;
+  document.getElementById('btn-close').disabled = !ev || !ev.isOpen;
+  const urlBox = document.getElementById('url-box');
+  urlBox.hidden = !d.participantUrl;
+  urlBox.textContent = d.participantUrl ? '参加者URL：' + d.participantUrl : '';
+
+  if (IS_MANAGER && d.ai) renderAiCounts(d.ai);
+}
+function renderAiCounts(c) {
+  const el = document.getElementById('ai-counts');
+  if (!el) return;
+  el.innerHTML = `<span>未処理 ${c.pending}</span><span>完了 ${c.done}</span><span>要確認 ${c.review}（OK済み ${c.reviewApproved}）</span><span>エラー ${c.error}</span>`;
+}
+
+document.addEventListener('click', async e => {
+  const x = e.target.closest('[data-exclude]');
+  const r = e.target.closest('[data-restore]');
+  const f = e.target.closest('#filter [data-f]');
+  const ok = e.target.closest('[data-approve]');
+  if (f) {
+    reviewFilter = f.dataset.f;
+    document.querySelectorAll('#filter [data-f]').forEach(b => b.classList.toggle('active', b === f));
+    renderReview();
+    return;
+  }
+  if (x || r) {
+    try {
+      await gasRun('setExcluded', current.eventId, (x || r).dataset[x ? 'exclude' : 'restore'], !!x);
+      refresh(true);
+    } catch (err) { toast(errMsg(err), true); }
+    return;
+  }
+  if (ok) {
+    const row = Number(ok.dataset.approve);
+    const val = ok.dataset.val === '1';
+    try {
+      await gasRun('setApproved', current.eventId, row, val);
+      const it = reviewItems.find(i => i.row === row);
+      if (it) it.approved = val;
+      renderReview();
+      refresh(true);
+    } catch (err) { toast(errMsg(err), true); }
+  }
+});
+
+async function setOpen(open) {
+  if (!current.eventId) return;
+  if (!open && !confirm('受付を終了しますか？（このあと送信しようとした人は送れなくなります）')) return;
+  try {
+    loading(true);
+    await gasRun('setEventOpen', current.eventId, open);
+    toast(open ? '受付を開始しました（反映まで最大30秒）' : '受付を終了しました（反映まで最大30秒）');
+    await refresh(true);
+  } catch (e) { toast(errMsg(e), true); } finally { loading(false); }
+}
+async function onCreateEvent() {
+  const id = document.getElementById('new-id').value.trim();
+  const name = document.getElementById('new-name').value.trim();
+  const date = document.getElementById('new-date').value;
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(id) || !name) { toast(ERRORS.BAD_REQUEST, true); return; }
+  try {
+    loading(true);
+    await gasRun('createEvent', id, name, date);
+    current.eventId = id;
+    ['new-id', 'new-name', 'new-date'].forEach(k => { document.getElementById(k).value = ''; });
+    toast('イベントを作りました（受付停止の状態です）');
+    await refresh(true);
+  } catch (e) { toast(errMsg(e), true); } finally { loading(false); }
+}
+
+/* AI・事後メール */
+async function onRunAi() {
+  if (!current.eventId) return;
+  const btn = document.getElementById('btn-ai');
+  btn.disabled = true;
+  loading(true, 'AIでヒントを作っています…（数分かかります。画面を閉じないでください）');
+  try {
+    const r = await gasRun('runAi', current.eventId);
+    toast(`完了 ${r.done}・要確認 ${r.review}・エラー ${r.error}${r.remaining ? '・残り ' + r.remaining + '（もう一度押してください）' : ''}`, r.error > 0);
+    if (r.lastError) console.warn(r.lastError);
+    await refresh(true);
+    await loadReview(true);
+  } catch (e) { toast(errMsg(e), true); } finally { btn.disabled = false; loading(false); }
+}
+async function loadReview(silent) {
+  if (!current.eventId) return;
+  try {
+    if (!silent) loading(true, '読み込み中…');
+    const r = await gasRun('getReview', current.eventId);
+    reviewItems = r.items;
+    renderReview();
+  } catch (e) { toast(errMsg(e), true); } finally { if (!silent) loading(false); }
+}
+function renderReview() {
+  const el = document.getElementById('review-list');
+  if (!el) return;
+  const list = reviewItems.filter(i => reviewFilter === 'all' || i.status === reviewFilter);
+  if (!reviewItems.length) { el.innerHTML = '<div class="muted">「読み込む」を押してください</div>'; return; }
+  if (!list.length) { el.innerHTML = '<div class="muted">該当する回答はありません</div>'; return; }
+  el.innerHTML = list.map(i => {
+    const cls = i.status === '要確認' ? 'st-review' : i.status === 'エラー' ? 'st-error' : '';
+    const approve = i.status === '要確認'
+      ? (i.approved
+        ? `<button type="button" class="back-btn" data-approve="${i.row}" data-val="0">OKを取り消す</button>`
+        : `<button type="button" class="btn" style="padding:6px 12px;" data-approve="${i.row}" data-val="1">OK（メールに入れる）</button>`)
+      : '';
+    return `<div class="item ${cls}">
+      <div class="head"><span>${esc(i.status)}${i.approved ? '（OK済み）' : ''}　<span class="muted">${esc(i.email)}・${i.row}行目</span></span>${approve}</div>
+      ${i.reason ? `<div class="reason">理由：${esc(i.reason)}</div>` : ''}
+      <ul>${i.entries.map(e => `<li>${esc(e.keyword)} → <b>${esc(e.verb)}</b>：「${esc(e.sentence)}」</li>`).join('')}</ul>
+      ${i.desired ? `<div class="muted">気になる分野：${esc(i.desired)}</div>` : ''}
+      ${i.summary ? `<div style="margin-top:6px;"><b>共通点：</b>${esc(i.summary)}</div>` : ''}
+      ${i.fields.map(f => `<div><b>${esc(f.name)}：</b>${esc(f.reason)}</div>`).join('')}
+      ${i.desiredHint ? `<div><b>気になる分野とのつながり：</b>${esc(i.desiredHint)}</div>` : ''}
+      ${i.theme ? `<div><b>探究テーマの種：</b>${esc(i.theme)}</div>` : ''}
+    </div>`;
+  }).join('');
+}
+async function buildMail() {
+  if (!current.eventId) return;
+  try {
+    loading(true);
+    const r = await gasRun('buildMailSheet', current.eventId);
+    const box = document.getElementById('mail-result');
+    box.hidden = false;
+    box.innerHTML = `シート「${esc(r.sheetName)}」に ${r.count}件を書き出しました（対象外 ${r.skipped}件：未処理・エラー・OKしていない要確認）。<br><a href="${esc(r.url)}" target="_blank" rel="noopener">スプレッドシートを開く</a>`;
+  } catch (e) { toast(errMsg(e), true); } finally { loading(false); }
+}
+
+/* 起動 */
+(function init() {
+  if (typeof AOI_LOGO_DATA_URI !== 'undefined' && AOI_LOGO_DATA_URI) {
+    const img = document.getElementById('logo');
+    img.src = AOI_LOGO_DATA_URI;
+    img.hidden = false;
+  }
+  refresh();
+  setAuto();
+})();
+</script>
+</body>
+</html>
