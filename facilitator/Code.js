@@ -5,7 +5,8 @@
  * デプロイ：次のユーザーとして実行＝自分（yuyama@aoaoi.jp）／アクセス＝花形のドメイン内
  * 初回：エディタで setupSheets() を実行 → ログに出るIDを participant/Code.js の SPREADSHEET_ID に入れる
  * Gemini：プロジェクトの設定 → スクリプト プロパティに GEMINI_API_KEY（必須）、GEMINI_MODEL（任意）、
- *   GEMINI_INTERVAL_MS（任意。呼び出しの間隔。既定 6500＝無料枠の1分10回に合わせる。有料枠にしたら 0 でよい）を入れる
+ *   GEMINI_INTERVAL_MS（任意。呼び出しの間隔。既定 6500＝無料枠の1分10回に合わせる。有料枠にしたら 0 でよい）、
+ *   GEMINI_THINKING（任意。考える量。既定 low。minimal／high／none〈指定しない〉）を入れる
  * 参加者URL：スクリプト プロパティ PARTICIPANT_URL に参加者用アプリの …/exec を入れると、画面に「?event=」付きで出る
  *
  * 権限
@@ -17,7 +18,7 @@ const ALLOWED_DOMAINS = ['aoaoi.jp', 'aoaoi.work'];
 const MANAGERS = ['yuyama@aoaoi.jp'];
 const SPREADSHEET_NAME = '2026_MK_自己分析ゲーム';
 const PROP_SPREADSHEET_ID = 'SPREADSHEET_ID';
-const DEFAULT_MODEL = 'gemini-2.5-flash';
+const DEFAULT_MODEL = 'gemini-flash-lite-latest'; // 軽い最新版を自動で指す名前（2.5-flash は無料枠で404、3.8-flash は60秒でタイムアウト。2026-11-30）。固定したいときはスクリプト プロパティ GEMINI_MODEL
 const VIEWPORT = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';
 const RE_EVENT_ID = /^[A-Za-z0-9_-]{1,32}$/;
 const AI_TIME_BUDGET_MS = 270 * 1000; // GASの上限6分より手前で止める
@@ -349,12 +350,29 @@ function testGemini() {
   const key = props.getProperty('GEMINI_API_KEY');
   if (!key) throw new Error('スクリプト プロパティに GEMINI_API_KEY を入れてください');
   const model = props.getProperty('GEMINI_MODEL') || DEFAULT_MODEL;
+  const t0 = Date.now();
   const out = generateOne_(key, model, [
     { keyword: 'サッカー', verb: '競う', sentence: '試合で仲間と勝ち負けを競うのが好き' },
     { keyword: '映画', verb: '考察する', sentence: '観終わったあとに友達と結末を考察するのが好き' },
     { keyword: 'カフェ', verb: '話す', sentence: '静かな場所で友達とゆっくり話すのが好き' }
   ], '心理学部');
+  Logger.log('モデル：' + model + '／かかった時間：' + Math.round((Date.now() - t0) / 1000) + '秒');
   Logger.log(JSON.stringify(out, null, 2));
+}
+
+/** 使えるモデルの一覧をログに出す（モデルが提供終了になったときに、GEMINI_MODEL に入れる名前を探す） */
+function listModels() {
+  const key = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
+  if (!key) throw new Error('スクリプト プロパティに GEMINI_API_KEY を入れてください');
+  const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {
+    headers: { 'x-goog-api-key': key }, muteHttpExceptions: true
+  });
+  if (res.getResponseCode() !== 200) throw new Error('API_' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
+  const models = (JSON.parse(res.getContentText()).models || [])
+    .filter(m => (m.supportedGenerationMethods || []).indexOf('generateContent') !== -1)
+    .map(m => m.name.replace('models/', ''));
+  Logger.log('generateContent に使えるモデル：\n' + models.join('\n'));
+  Logger.log('いまの設定：' + (PropertiesService.getScriptProperties().getProperty('GEMINI_MODEL') || DEFAULT_MODEL));
 }
 
 /* ==========================================================================
@@ -383,29 +401,36 @@ function generateOne_(key, model, entries, desired) {
 
 function callGemini_(key, model, system, user) {
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
-  const res = UrlFetchApp.fetch(url, {
-    method: 'post',
-    contentType: 'application/json',
-    headers: { 'x-goog-api-key': key },
-    muteHttpExceptions: true,
-    payload: JSON.stringify({
-      systemInstruction: { parts: [{ text: system }] },
-      contents: [{ role: 'user', parts: [{ text: user }] }],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature: 0.6,
-        maxOutputTokens: 1024,
-        thinkingConfig: { thinkingBudget: 0 }
-      }
-    })
-  });
+  const level = PropertiesService.getScriptProperties().getProperty('GEMINI_THINKING') || 'low';
+  const send = withThinking => {
+    const generationConfig = {
+      responseMimeType: 'application/json',
+      temperature: 0.6,
+      maxOutputTokens: 4096 // 思考に使う分も含まれるため余裕を持たせる
+    };
+    // 考える量を抑えて返事を速くする（GASの通信は60秒で打ち切られる）。モデルが受け付けなければ外してやり直す
+    if (withThinking && level !== 'none') generationConfig.thinkingConfig = { thinkingLevel: level };
+    return UrlFetchApp.fetch(url, {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'x-goog-api-key': key },
+      muteHttpExceptions: true,
+      payload: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text: user }] }],
+        generationConfig: generationConfig
+      })
+    });
+  };
+  let res = send(true);
+  if (res.getResponseCode() === 400 && /thinking/i.test(res.getContentText())) res = send(false);
   const code = res.getResponseCode();
   const body = res.getContentText();
   if (code !== 200) throw new Error('API_' + code + ': ' + body.slice(0, 300));
   const data = JSON.parse(body);
   const parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
-  const text = parts.map(p => p.text || '').join('');
-  if (!text) throw new Error('EMPTY_RESPONSE');
+  const text = parts.filter(p => !p.thought).map(p => p.text || '').join('');
+  if (!text) throw new Error('EMPTY_RESPONSE: ' + String(((data.candidates || [])[0] || {}).finishReason || ''));
   return text;
 }
 

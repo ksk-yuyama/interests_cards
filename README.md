@@ -94,7 +94,7 @@ git subtree push --prefix=apps-script/self-analysis self-analysis main
 1. ファシリテーター用：`cd facilitator` → `clasp create --type standalone --title "自己分析ゲーム ファシリテーター" --rootDir .` → `clasp push`
 2. エディタで `setupSheets` を実行 → ログのIDを `participant/Code.js` の `SPREADSHEET_ID` に入れる
 3. 参加者用：`cd participant` → `clasp create --type standalone --title "AOI 自己分析ゲーム" --rootDir .` → `clasp push` → エディタで `authorize` を実行（権限の承認）→ デプロイ（全員）
-4. ファシリテーター用のスクリプト プロパティに `GEMINI_API_KEY`（必須）、`PARTICIPANT_URL`（参加者用の …/exec）、`GEMINI_MODEL`（任意。既定 `gemini-2.5-flash`）を入れる → エディタで `testGemini` → デプロイ（ドメイン内）
+4. ファシリテーター用のスクリプト プロパティに `GEMINI_API_KEY`（必須）、`PARTICIPANT_URL`（参加者用の …/exec）、`GEMINI_MODEL`（任意。既定 `gemini-flash-lite-latest`。提供終了・遅いときは `listModels` で探す）を入れる → エディタで `testGemini` → デプロイ（ドメイン内）
 5. ファシリテーター画面の `test` イベントで、スマホから一通り試す。本番のイベントは「受付・イベント」で作る
 
 ⚠ Workspace の管理設定で「ドメイン外にウェブアプリを公開できない」になっていると、3の「全員」が選べない。その場合は管理者に確認する。
