@@ -10,7 +10,7 @@
  */
 
 // ファシリテーター用アプリの setupSheets() を実行したあと、ログに出るIDをここに入れて clasp push する
-const SPREADSHEET_ID = '';
+const SPREADSHEET_ID = '1jZ28whwcIqBqoEy5uaF3xdaQhTBYYnGauo09G8eus0k';
 
 const SHEETS = { event: 'イベント', resp: '回答', prog: '進行' };
 const VIEWPORT = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no';

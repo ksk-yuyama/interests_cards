@@ -77,6 +77,18 @@ git subtree push --prefix=apps-script/self-analysis self-analysis main
 本物の Code.js をモックのシートで動かす。シートはブラウザに保存されるので、参加者用で送った回答がファシリテーター用に出る。
 `?reset=1`（初期化）`?as=staff@aoaoi.work`（管理者以外）`?ai=ng|bad|error`（AIの返事を変える）`?nokey=1`
 
+## 公開中（2026-11-29）
+
+| | URL | エディタ |
+|---|---|---|
+| 参加者用 | https://script.google.com/macros/s/AKfycbwoacDyZLHMf3QEdyEHdC1gTZHvrp-wBVGyq0ghugTDFy0-QXxbCsZ9auVQ41saWatwlQ/exec?event=イベントID | https://script.google.com/d/1sz72vBdILvpJ0AgrdfAz-gVF1ULHpkkS4zpMIEu-sMM69QxmmIxBYwrl/edit |
+| ファシリテーター用 | https://script.google.com/a/macros/aoaoi.jp/s/AKfycbzk11vaONmJdq-d8Wn4kK733uk_DTPRKDktPmRcp581jmPPm54uxP3lNugJ4naOARQK/exec | https://script.google.com/d/16lm1WVq9ER7qQQlC4ioQ-tNFocIBvHu_gOviT7eDmSeDstGVQlYEZFZO/edit |
+
+- シート：`2026_MK_自己分析ゲーム`（`1jZ28whwcIqBqoEy5uaF3xdaQhTBYYnGauo09G8eus0k`。湯山さんのマイドライブ・共有なし）
+- 更新するとき：各フォルダで `clasp push` → `clasp create-deployment -i <デプロイID> -d "説明"`（URLを変えない）
+  - 参加者用のデプロイID：`AKfycbwoacDyZLHMf3QEdyEHdC1gTZHvrp-wBVGyq0ghugTDFy0-QXxbCsZ9auVQ41saWatwlQ`
+  - ファシリテーター用のデプロイID：`AKfycbzk11vaONmJdq-d8Wn4kK733uk_DTPRKDktPmRcp581jmPPm54uxP3lNugJ4naOARQK`
+
 ## 初回の公開手順（湯山さんのアカウントで）
 
 1. ファシリテーター用：`cd facilitator` → `clasp create --type standalone --title "自己分析ゲーム ファシリテーター" --rootDir .` → `clasp push`

@@ -328,11 +328,13 @@ function setupSheets() {
   });
   const ev = ss.getSheetByName(SHEETS.event);
   if (ev.getLastRow() < 2) ev.appendRow(['test', 'テスト用（本番前の確認）', '', true, '本番前の動作確認用。イベントで使う前に is_open を外す']);
-  ev.getRange(2, 4, 999, 1).insertCheckboxes();
+  // チェックボックスは「入力規則」だけ付ける（insertCheckboxes は空の行に FALSE を入れ、追記が1001行目以降になるため）
+  const checkbox = SpreadsheetApp.newDataValidation().requireCheckbox().build();
+  ev.getRange(2, 4, ev.getMaxRows() - 1, 1).setDataValidation(checkbox);
   const resp = ss.getSheetByName(SHEETS.resp);
   ['consent', 'needs_review', 'approved'].forEach(c => {
     const j = HEADERS.resp.indexOf(c) + 1;
-    resp.getRange(2, j, 999, 1).insertCheckboxes();
+    resp.getRange(2, j, resp.getMaxRows() - 1, 1).setDataValidation(checkbox);
   });
   const first = ss.getSheetByName('シート1');
   if (first && ss.getSheets().length > 1) ss.deleteSheet(first);
