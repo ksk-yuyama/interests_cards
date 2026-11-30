@@ -2,9 +2,9 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<!-- 自己分析ゲーム ファシリテーター用（Claude 2026-11-29）。正本は apps-script/self-analysis/facilitator/ -->
+<!-- インタレストカード（旧・自己分析ゲーム） ファシリテーター用（Claude 2026-11-29）。正本は apps-script/self-analysis/facilitator/ -->
 <base target="_top">
-<title>自己分析ゲーム｜ファシリテーター</title>
+<title>インタレストカード｜ファシリテーター</title>
 <style>
 :root {
   --aoi-blue: #38b6ff;
@@ -332,7 +332,7 @@ function evaluate_(o, entries, desired, raw) {
 </script>
 <script>
 /**
- * AOI 自己分析ゲーム【ファシリテーター用】（社内専用）
+ * AOI 自己分析ゲーム【ファシリテーター用】 （画面名：インタレストカード 2026-11-30〜）（社内専用）
  *
  * 正本：aoi-marketing/apps-script/self-analysis/facilitator/（README参照）
  * デプロイ：次のユーザーとして実行＝自分（yuyama@aoaoi.jp）／アクセス＝花形のドメイン内
@@ -380,7 +380,7 @@ function doGet() {
   }
   const t = HtmlService.createTemplateFromFile('index');
   t.isManager = isManager_(email);
-  return t.evaluate().setTitle('自己分析ゲーム｜ファシリテーター').addMetaTag('viewport', VIEWPORT);
+  return t.evaluate().setTitle('インタレストカード｜ファシリテーター').addMetaTag('viewport', VIEWPORT);
 }
 
 function include_(name) {
@@ -935,7 +935,7 @@ function unclean_(v) {
 <body>
 <div id="shell">
   <header>
-    <div class="brand"><img id="logo" alt="AOI" hidden><span>自己分析ゲーム｜ファシリテーター</span></div>
+    <div class="brand"><img id="logo" alt="AOI" hidden><span>インタレストカード｜ファシリテーター</span></div>
     <div class="ev-select">
       <select id="ev-select" onchange="selectEvent(this.value)"></select>
       <button type="button" class="btn sub" onclick="refresh()">更新</button>

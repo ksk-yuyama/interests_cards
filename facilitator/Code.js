@@ -1,5 +1,5 @@
 /**
- * AOI 自己分析ゲーム【ファシリテーター用】（社内専用）
+ * AOI 自己分析ゲーム【ファシリテーター用】 （画面名：インタレストカード 2026-11-30〜）（社内専用）
  *
  * 正本：aoi-marketing/apps-script/self-analysis/facilitator/（README参照）
  * デプロイ：次のユーザーとして実行＝自分（yuyama@aoaoi.jp）／アクセス＝花形のドメイン内
@@ -47,7 +47,7 @@ function doGet() {
   }
   const t = HtmlService.createTemplateFromFile('index');
   t.isManager = isManager_(email);
-  return t.evaluate().setTitle('自己分析ゲーム｜ファシリテーター').addMetaTag('viewport', VIEWPORT);
+  return t.evaluate().setTitle('インタレストカード｜ファシリテーター').addMetaTag('viewport', VIEWPORT);
 }
 
 function include_(name) {
