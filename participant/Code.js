@@ -1,5 +1,5 @@
 /**
- * AOI 自己分析ゲーム【参加者用】（MKイベントで高校生がスマホで使う）
+ * AOI 自己分析ゲーム【参加者用】（画面名：インタレストカード 2026-11-30〜）（MKイベントで高校生がスマホで使う）
  *
  * 正本：aoi-marketing/apps-script/self-analysis/participant/（README参照）
  * デプロイ：次のユーザーとして実行＝自分（yuyama@aoaoi.jp）／アクセス＝全員（ログイン不要）
@@ -30,7 +30,7 @@ function doGet(e) {
   const t = HtmlService.createTemplateFromFile('index');
   t.eventId = RE_EVENT_ID.test(raw) ? raw : '';
   return t.evaluate()
-    .setTitle('AOI 自己分析ゲーム')
+    .setTitle('AOI インタレストカード')
     .addMetaTag('viewport', VIEWPORT);
 }
 

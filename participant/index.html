@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <!-- UI：Gemini v2（aoi_self_analysis_ui_v2.html）／GAS連携：Claude（2026-11-29）。正本は apps-script/self-analysis/participant/ -->
 <base target="_top">
-<title>AOI 自己分析ゲーム</title>
+<title>AOI インタレストカード</title>
 <style>
 /* ==========================================================================
    1. DESIGN TOKENS & BASE STYLES (AOIブルー基調 / 大学カードクイズ統一仕様)
@@ -489,6 +489,182 @@ body.frame-916 #app-shell {
 .verb-card input:focus { border-color: var(--aoi-blue); outline: none; }
 
 /* ==========================================================================
+   7b. インタレストカード（2026-11-30：発散・収束・文をカードの形で見せる。データ・送信は変えない）
+   ========================================================================== */
+/* 共通：カード1枚 */
+.icard {
+  position: relative;
+  background: #fff;
+  border: 2px solid var(--border-color);
+  border-radius: 12px;
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  color: var(--aoi-navy);
+}
+.icard::before {             /* 上の帯 */
+  content: "";
+  display: block;
+  height: 8px;
+  background: var(--aoi-blue);
+}
+@keyframes icard-deal {
+  from { opacity: 0; transform: translateY(10px) scale(0.94); }
+  to   { opacity: 1; transform: none; }
+}
+.icard.deal { animation: icard-deal 0.25s ease-out; }
+
+/* STEP 1：書き出した言葉が1枚ずつカードになる（手札） */
+.hand-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--aoi-navy);
+  margin: 2px 2px -2px;
+}
+.hand-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  min-height: 44px;
+}
+.hand-empty {
+  grid-column: 1 / -1;
+  border: 2px dashed var(--border-color);
+  border-radius: 12px;
+  padding: 14px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-sub);
+}
+.kw-card {
+  min-height: 78px;
+  display: flex;
+  flex-direction: column;
+}
+.kw-card .kw-text {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 6px 6px 10px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.3;
+  word-break: break-all;
+}
+.kw-card .kw-del {
+  position: absolute;
+  top: 10px;
+  right: 2px;
+  width: 24px;
+  height: 24px;
+  line-height: 24px;
+  font-size: 15px;
+}
+
+/* STEP 2：シャッフルしたカードから3枚を引く */
+#s2-grid.random-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+#s2-grid .chip-btn {
+  padding: 0;
+  border-radius: 12px;
+  min-height: 84px;
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  transform: rotate(var(--tilt, 0deg));
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+#s2-grid .chip-btn .kw-text {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 6px 10px;
+  font-size: 13px;
+  line-height: 1.3;
+  word-break: break-all;
+}
+#s2-grid .chip-btn.selected {
+  background: #fff;
+  color: var(--aoi-navy);
+  border-color: var(--aoi-orange);
+  box-shadow: 0 8px 18px rgba(230, 110, 23, 0.28);
+  transform: translateY(-4px) rotate(0deg) scale(1.03);
+}
+#s2-grid .chip-btn.selected::before { background: var(--aoi-orange); }
+.pick-badge {
+  position: absolute;
+  top: 12px;
+  right: 4px;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--aoi-orange-dark);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  line-height: 22px;
+}
+body.large-text #s2-grid .chip-btn { padding: 0; }
+
+/* STEP 3・完了：インタレストカード（大きく＝本人の文／小さく＝キーワードと動詞） */
+.interest-card {
+  padding: 0 0 14px;
+  border-color: var(--aoi-blue);
+  box-shadow: var(--shadow-md);
+}
+.interest-card .ic-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 14px 0;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  color: var(--aoi-blue-dark);
+}
+.interest-card .ic-sentence {
+  padding: 10px 16px 12px;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.5;
+  min-height: 3em;
+  word-break: break-all;
+}
+.interest-card .ic-sentence.is-empty { color: #94a3b8; font-weight: 700; font-size: 14px; }
+.interest-card .ic-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 14px;
+}
+.ic-tag {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--aoi-blue-light);
+  color: var(--aoi-navy);
+}
+.ic-tag.verb { background: #fff1e6; color: #9a3f00; }
+.verb-card .preview-label {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-sub);
+  margin-top: 2px;
+}
+.done-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+/* ==========================================================================
    8. DONE SCREEN & 社内検証・ファシリテータープレビュー
    ========================================================================== */
 .screenshot-card {
@@ -653,7 +829,7 @@ input.is-ng { border-color: var(--aoi-red) !important; }
     <div class="brand-title">
       <img class="brand-logo" id="brand-logo" alt="AOI" hidden>
       <span class="brand-badge" id="brand-badge">AOI</span>
-      <span class="brand-name">自己分析ゲーム</span>
+      <span class="brand-name">インタレストカード</span>
     </div>
     <div class="header-tools">
       <button type="button" class="tool-chip" id="btn-frame" onclick="toggleFrame()">9:16枠</button>
@@ -682,8 +858,8 @@ input.is-ng { border-color: var(--aoi-red) !important; }
   <section class="screen" id="screen-top">
     <div class="hero-banner">
       <span class="hero-tag">所要時間 約10分</span>
-      <h1 class="hero-title">3STEPで、あなたに合う<br>学部が見つかるかも？</h1>
-      <p class="hero-sub">直感で答えるだけの自己分析ワーク。終わったあとに、あなたの興味と学問のつながりをメールでお届けします。</p>
+      <h1 class="hero-title">3STEPで、あなたの「好き」を<br>カードにしよう</h1>
+      <p class="hero-sub">直感で答えるだけの自己分析ワーク。できあがった3枚のカードから、あなたの興味と学問のつながりをメールでお届けします。</p>
     </div>
 
     <div class="step-preview-list">
@@ -754,7 +930,8 @@ input.is-ng { border-color: var(--aoi-red) !important; }
       </div>
     </div>
 
-    <div class="tag-cloud" id="s1-tags"></div>
+    <div class="hand-label">🃏 あなたの手札：<span id="s1-hand-count">0</span>枚</div>
+    <div class="hand-grid" id="s1-tags"></div>
 
     <div style="margin-top:auto; display:flex; flex-direction:column; gap:8px;">
       <button type="button" class="btn-primary" id="btn-to-step2" disabled onclick="startStep2()">STEP 2 へ進む（6個以上で解放）</button>
@@ -767,20 +944,20 @@ input.is-ng { border-color: var(--aoi-red) !important; }
     <div class="timer-bar" id="s2-timer-bar">
       <div>
         <div style="font-size:11px; opacity:0.85;">STEP 2 収束タイム（直感で3つ！）</div>
-        <div style="font-size:13px; font-weight:800;">ピンときたものを3つタップ</div>
+        <div style="font-size:13px; font-weight:800;">シャッフルした手札から、ピンときた3枚を引こう</div>
       </div>
       <div class="timer-val" id="s2-timer">1:00</div>
     </div>
 
     <div class="card">
       <div style="font-size:12px; font-weight:800; color:var(--aoi-navy); margin-bottom:8px;">
-        選択中：<span id="s2-sel-count">0</span> / 3個（並びはランダムです）
+        引いたカード：<span id="s2-sel-count">0</span> / 3枚（並びはランダムです）
       </div>
       <div class="random-grid" id="s2-grid"></div>
     </div>
 
     <div style="margin-top:auto;">
-      <button type="button" class="btn-orange" id="btn-to-step3" disabled onclick="startStep3()">この3つで STEP 3 へ進む</button>
+      <button type="button" class="btn-orange" id="btn-to-step3" disabled onclick="startStep3()">この3枚で STEP 3 へ進む</button>
     </div>
   </section>
 
@@ -791,7 +968,7 @@ input.is-ng { border-color: var(--aoi-red) !important; }
         STEP 3 「何をしている自分」が好き？
       </div>
       <div style="font-size:12px; color:var(--text-sub); line-height:1.45;">
-        選んだ3つを<strong>「動詞（〜する、〜う）」</strong>に言い換えて、短い文にしてみよう。
+        引いた3枚を<strong>「動詞（〜する、〜う）」</strong>に言い換えて、短い文にしてみよう。書いた文が、あなたの<strong>インタレストカード</strong>になるよ。
       </div>
       <div class="soft-warning show" style="margin-top:8px;">
         ✋ 名前・学校名・連絡先など、あなたが誰か分かることは書かないでね
@@ -851,8 +1028,8 @@ input.is-ng { border-color: var(--aoi-red) !important; }
     </div>
 
     <div class="screenshot-card">
-      <div style="font-size:12px; font-weight:800; color:var(--aoi-navy);">📸 自分のまとめ（スクショして保存OK）</div>
-      <div id="done-summary"></div>
+      <div style="font-size:12px; font-weight:800; color:var(--aoi-navy);">📸 あなたのインタレストカード（スクショして保存OK）</div>
+      <div id="done-summary" class="done-cards"></div>
     </div>
 
     <div class="ai-card" id="ai-card">
@@ -909,6 +1086,7 @@ const state = {
 let s1TimerId = null;
 let s2TimerId = null;
 let submitting = false;
+let lastAddedIdx = -1;   // STEP 1：いま足したカードだけ「配る」動きを付ける
 
 function store() {
   try { return window.localStorage; } catch (e) { return null; }
@@ -1075,6 +1253,7 @@ function addKeyword() {
   input.value = '';
   if (state.keywords.includes(val)) return;
   state.keywords.push(val);
+  lastAddedIdx = state.keywords.length - 1;
   saveState();
   renderS1Keywords();
 }
@@ -1093,9 +1272,13 @@ function renderS1Keywords() {
   const hiraganaOneCount = state.keywords.filter(k => HIRAGANA_ONE_CHAR.test(k)).length;
   document.getElementById('s1-hiragana-warn').classList.toggle('show', hiraganaOneCount >= 2);
 
-  document.getElementById('s1-tags').innerHTML = state.keywords.map((kw, i) => `
-    <span class="kw-tag">${escapeHtml(kw)}<button type="button" class="kw-del" data-idx="${i}" aria-label="削除">×</button></span>
-  `).join('');
+  document.getElementById('s1-hand-count').textContent = count;
+  document.getElementById('s1-tags').innerHTML = count
+    ? state.keywords.map((kw, i) => `
+      <div class="icard kw-card${i === lastAddedIdx ? ' deal' : ''}"><div class="kw-text">${escapeHtml(kw)}</div><button type="button" class="kw-del" data-idx="${i}" aria-label="「${escapeHtml(kw)}」を手札から外す">×</button></div>
+    `).join('')
+    : '<div class="hand-empty">書き出した言葉が、1枚ずつカードになって並びます</div>';
+  lastAddedIdx = -1;
 
   document.getElementById('btn-to-step2').disabled = count < MIN_KEYWORDS;
   const showRescue = s1Left() === 0 && count >= RESCUE_MIN && count < MIN_KEYWORDS;
@@ -1127,7 +1310,7 @@ function enterStep2() {
   showScreen('screen-step2');
   updateStepper(2);
   document.getElementById('s2-grid').innerHTML = state.shuffled.map((kw, i) => `
-    <button type="button" class="chip-btn${state.selected.includes(kw) ? ' selected' : ''}" data-idx="${i}">${escapeHtml(kw)}</button>
+    <button type="button" class="icard chip-btn${state.selected.includes(kw) ? ' selected' : ''}" data-idx="${i}" style="--tilt:${((i * 37) % 7 - 3) * 0.7}deg"><span class="kw-text">${escapeHtml(kw)}</span><span class="pick-badge" hidden></span></button>
   `).join('');
   updateS2Selection();
   clearInterval(s2TimerId);
@@ -1156,7 +1339,7 @@ function toggleSelect(btn) {
     btn.classList.remove('selected');
   } else {
     if (state.selected.length >= 3) {
-      toast('選べるのは3つまで。外したいものをもう一度タップしてね');
+      toast('引けるのは3枚まで。戻したいカードをもう一度タップしてね');
       return;
     }
     state.selected.push(kw);
@@ -1167,6 +1350,13 @@ function toggleSelect(btn) {
 }
 function updateS2Selection() {
   document.getElementById('s2-sel-count').textContent = state.selected.length;
+  // 引いた順の番号（1〜3）をカードの右上に出す
+  document.querySelectorAll('#s2-grid .chip-btn').forEach(btn => {
+    const order = state.selected.indexOf(state.shuffled[Number(btn.dataset.idx)]);
+    const badge = btn.querySelector('.pick-badge');
+    badge.hidden = order < 0;
+    badge.textContent = order < 0 ? '' : String(order + 1);
+  });
   document.getElementById('btn-to-step3').disabled = state.selected.length !== 3;
 }
 
@@ -1198,11 +1388,14 @@ function enterStep3() {
         <label for="sent-${i}">動詞を使って文にする</label>
         <input type="text" id="sent-${i}" placeholder="例：試合で仲間と競うのが好き" maxlength="80" oninput="saveDraft()">
       </div>
+      <div class="preview-label">👀 できあがるカード</div>
+      <div id="ic-preview-${i}"></div>
     </div>
   `).join('');
   for (let i = 0; i < 3; i++) {
     document.getElementById(`verb-${i}`).value = state.verbs[i] || '';
     document.getElementById(`sent-${i}`).value = state.sents[i] || '';
+    renderCardPreview(i);
   }
   document.getElementById('user-email').value = state.email || '';
   document.getElementById('user-desired-field').value = state.desiredField || '';
@@ -1215,11 +1408,31 @@ function saveDraft() {
     const s = document.getElementById(`sent-${i}`);
     if (v) state.verbs[i] = v.value;
     if (s) state.sents[i] = s.value;
+    renderCardPreview(i);
   }
   state.email = document.getElementById('user-email').value;
   state.desiredField = document.getElementById('user-desired-field').value;
   state.consent = document.getElementById('user-consent').checked;
   saveState();
+}
+
+/** インタレストカード1枚のHTML（大きく＝文、小さく＝キーワードと動詞） */
+function interestCardHtml(no, keyword, verb, sentence) {
+  const s = String(sentence || '').trim();
+  const v = String(verb || '').trim();
+  return `
+    <div class="icard interest-card">
+      <div class="ic-head"><span>INTEREST CARD</span><span>${no} / 3</span></div>
+      <div class="ic-sentence${s ? '' : ' is-empty'}">${s ? `「${escapeHtml(s)}」` : '文を書くと、ここに大きく出ます'}</div>
+      <div class="ic-tags">
+        <span class="ic-tag"># ${escapeHtml(keyword)}</span>
+        ${v ? `<span class="ic-tag verb"># ${escapeHtml(v)}</span>` : ''}
+      </div>
+    </div>`;
+}
+function renderCardPreview(i) {
+  const el = document.getElementById(`ic-preview-${i}`);
+  if (el) el.innerHTML = interestCardHtml(i + 1, state.selected[i], state.verbs[i], state.sents[i]);
 }
 
 async function submitForm() {
@@ -1279,12 +1492,8 @@ async function submitForm() {
 function renderDoneScreen() {
   clearInterval(s1TimerId);
   clearInterval(s2TimerId);
-  document.getElementById('done-summary').innerHTML = state.entries.map(e => `
-    <div class="summary-item">
-      <div><strong>${escapeHtml(e.keyword)}</strong> → <span style="color:var(--aoi-orange-dark); font-weight:800;">${escapeHtml(e.verb)}</span></div>
-      <div style="margin-top:2px;">「${escapeHtml(e.sentence)}」</div>
-    </div>
-  `).join('');
+  document.getElementById('done-summary').innerHTML = state.entries
+    .map((e, i) => interestCardHtml(i + 1, e.keyword, e.verb, e.sentence)).join('');
   document.getElementById('done-email').textContent = state.email.trim();
   renderAi();
   showScreen('screen-done');
